@@ -1,13 +1,8 @@
+import { IsIn, IsInt, Max, Min } from 'class-validator';
 // src/modules/blog/dto/get-blog-posts-query.dto.ts
 
-import {
-  IsOptional,
-  IsString,
-  IsNumber,
-  IsBoolean,
-  IsArray,
-} from 'class-validator';
-import { Type, Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class GetBlogPostsQueryDto {
   @IsOptional()
@@ -32,19 +27,26 @@ export class GetBlogPostsQueryDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @IsInt()
+  @Min(1)
   page?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @IsInt()
+  @Min(1)
+  @Max(100)
   limit?: number;
 
   @IsOptional()
   @IsString()
+  @IsIn(['createdAt', 'views', 'title'])
   sortBy?: string;
 
   @IsOptional()
   @IsString()
+  @IsIn(['asc', 'desc'])
   sortOrder?: 'asc' | 'desc';
 
   @IsOptional()

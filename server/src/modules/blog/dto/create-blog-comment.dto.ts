@@ -1,6 +1,6 @@
 // src/modules/blog/dto/create-blog-comment.dto.ts
 
-import { IsString, IsNotEmpty, MinLength, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class CreateBlogCommentDto {
   @IsString()

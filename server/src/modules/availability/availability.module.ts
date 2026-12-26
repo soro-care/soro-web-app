@@ -1,10 +1,10 @@
 // src/modules/availability/availability.module.ts
 
 import { Module } from '@nestjs/common';
-import { AvailabilityController } from './availability.controller';
-import { AvailabilityService } from './availability.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
+import { AvailabilityController } from './availability.controller';
+import { AvailabilityService } from './availability.service';
 
 @Module({
   imports: [PrismaModule, AuthModule],

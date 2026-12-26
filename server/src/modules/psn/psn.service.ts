@@ -1,23 +1,26 @@
+import { Prisma } from '@prisma/client';
+import { GetApplicationsQueryDto } from './dto/get-applications-query.dto';
 // src/modules/psn/psn.service.ts
 
 import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
-  BadRequestException,
-  ForbiddenException,
-  ConflictException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import {
-  CreatePSNApplicationDto,
-  ReviewApplicationDto,
   CreateModuleDto,
-  UpdateModuleDto,
-  SubmitAssessmentDto,
-  MarkVideoWatchedDto,
+  CreatePSNApplicationDto,
   GetProgressQueryDto,
+  MarkVideoWatchedDto,
   PaymentVerificationDto,
+  ReviewApplicationDto,
+  SubmitAssessmentDto,
+  UpdateModuleDto,
 } from './dto';
 
 @Injectable()
@@ -27,11 +30,20 @@ export class PSNService {
     private emailService: EmailService,
   ) {}
 
+  applicationsOpen(): boolean {
+    return process.env.PSN_APPLICATIONS_OPEN === 'true';
+  }
+
   // ============================================
   // APPLICATION MANAGEMENT
   // ============================================
 
   async createApplication(userId: string, dto: CreatePSNApplicationDto) {
+    if (!this.applicationsOpen()) {
+      throw new ForbiddenException(
+        'PSN applications are not open yet. Please check back for the next cohort.',
+      );
+    }
     // Check if user exists
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -90,15 +102,22 @@ export class PSNService {
     };
   }
 
-  async getAllApplications(adminId: string, filters?: any) {
+  async getAllApplications(adminId: string, filters?: GetApplicationsQueryDto) {
     const { status, search, page = 1, limit = 20 } = filters || {};
 
-    const where: any = {};
+    const where: Prisma.PSNApplicationWhereInput = {};
 
     if (status && status !== 'all') {
       where.status = status;
     }
 
+    if (search)
+      where.user = {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+        ],
+      };
     const skip = (page - 1) * limit;
 
     const [applications, total] = await Promise.all([
@@ -116,7 +135,7 @@ export class PSNService {
               avatar: true,
             },
           },
-        } as any,
+        },
         orderBy: { applicationDate: 'desc' },
       }),
       this.prisma.pSNApplication.count({ where }),
@@ -151,7 +170,7 @@ export class PSNService {
 
     // Update application
     const updatedApplication = await this.prisma.pSNApplication.update({
-      where: { id: applicationId },
+      where: { id: applicationId, status: 'Pending' },
       data: {
         status: dto.status,
         reviewedAt: new Date(),
@@ -196,25 +215,9 @@ export class PSNService {
       throw new BadRequestException('Application must be accepted first');
     }
 
-    // Here you would verify the payment with your payment provider
-    // For now, we'll assume it's verified
-
-    // Update user role to PROFESSIONAL (peer counselor)
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        isPeerCounselor: true,
-        role: 'PROFESSIONAL',
-      },
-    });
-
-    // Send confirmation email
-    await this.emailService.sendPSNPaymentConfirmed(application.user.email, application.user.name);
-
-    return {
-      message: 'Payment verified successfully. You now have access to PSN Portal',
-      portalAccess: true,
-    };
+    throw new ServiceUnavailableException(
+      'Payment verification is not connected. Contact Soro for enrollment support.',
+    );
   }
 
   // ============================================
@@ -387,7 +390,9 @@ export class PSNService {
     // Calculate overall progress
     const totalModules = modules.length;
     const completedModules = enrichedModules.filter((m) => m.isCompleted).length;
-    const progressPercentage = Math.round((completedModules / totalModules) * 100);
+    const progressPercentage = totalModules
+      ? Math.round((completedModules / totalModules) * 100)
+      : 0;
 
     return {
       modules: enrichedModules,
@@ -423,24 +428,24 @@ export class PSNService {
       throw new ForbiddenException('Module is not yet unlocked');
     }
 
-    // Get or create progress record
-    let progress = await this.prisma.pSNProgress.findUnique({
-      where: {
-        userId_moduleId: {
-          userId,
-          moduleId,
-        },
-      },
+    const previous = await this.prisma.pSNModule.findFirst({
+      where: { order: { lt: module.order } },
+      orderBy: { order: 'desc' },
+      select: { id: true },
     });
-
-    if (!progress) {
-      progress = await this.prisma.pSNProgress.create({
-        data: {
-          userId,
-          moduleId,
-        },
-      });
-    }
+    if (
+      previous &&
+      !(
+        await this.prisma.pSNProgress.findUnique({
+          where: { userId_moduleId: { userId, moduleId: previous.id } },
+        })
+      )?.completed
+    )
+      throw new ForbiddenException('Complete the previous module first');
+    await this.prisma.pSNProgress.createMany({ data: { userId, moduleId }, skipDuplicates: true });
+    const progress = await this.prisma.pSNProgress.findUniqueOrThrow({
+      where: { userId_moduleId: { userId, moduleId } },
+    });
 
     return {
       module,
@@ -450,6 +455,7 @@ export class PSNService {
 
   async markVideoWatched(userId: string, dto: MarkVideoWatchedDto) {
     const { moduleId } = dto;
+    await this.getModuleDetails(userId, moduleId);
 
     const module = await this.prisma.pSNModule.findUnique({
       where: { id: moduleId },
@@ -483,6 +489,11 @@ export class PSNService {
   }
 
   async submitAssessment(userId: string, moduleId: string, dto: SubmitAssessmentDto) {
+    const { progress: existing } = await this.getModuleDetails(userId, moduleId);
+    if (!(dto.mcqAnswers?.length || dto.essayAnswers?.length))
+      throw new BadRequestException('Provide at least one answer');
+    if (!dto.isPreAssessment && (!existing.preAssessment || !existing.videoWatched))
+      throw new BadRequestException('Complete the opening reflection and lesson first');
     const module = await this.prisma.pSNModule.findUnique({
       where: { id: moduleId },
     });
@@ -500,10 +511,10 @@ export class PSNService {
     }
 
     const assessmentData = {
-      mcqAnswers: dto.mcqAnswers || [],
-      essayAnswers: dto.essayAnswers || [],
+      mcqAnswers: dto.mcqAnswers?.map((answer) => ({ ...answer })) || [],
+      essayAnswers: dto.essayAnswers?.map((answer) => ({ ...answer })) || [],
       mcqScore,
-      submittedAt: new Date(),
+      submittedAt: new Date().toISOString(),
     };
 
     const updateData = dto.isPreAssessment
@@ -517,16 +528,18 @@ export class PSNService {
           moduleId,
         },
       },
-      update: updateData as any,
+      update: updateData,
       create: {
         userId,
         moduleId,
         ...updateData,
-      } as any,
+      },
     });
 
     // Check if module is now complete
-    const isComplete = progress.videoWatched && progress.preAssessment && progress.postAssessment;
+    const isComplete = Boolean(
+      progress.videoWatched && progress.preAssessment && progress.postAssessment,
+    );
 
     if (isComplete && !progress.completed) {
       await this.prisma.pSNProgress.update({
@@ -566,7 +579,9 @@ export class PSNService {
 
     const totalModules = modules.length;
     const completedModules = progressRecords.filter((p) => p.completed).length;
-    const progressPercentage = Math.round((completedModules / totalModules) * 100);
+    const progressPercentage = totalModules
+      ? Math.round((completedModules / totalModules) * 100)
+      : 0;
 
     return {
       totalModules,
@@ -574,7 +589,7 @@ export class PSNService {
       progressPercentage,
       currentStreak: this.calculateStreak(progressRecords),
       modules: progressRecords,
-      eligibleForCertificate: completedModules === totalModules,
+      eligibleForCertificate: totalModules > 0 && completedModules === totalModules,
     };
   }
 
@@ -584,8 +599,9 @@ export class PSNService {
 
   async getFellowsProgress(adminId: string, query?: GetProgressQueryDto) {
     const { userId, cohort } = query || {};
+    if (cohort) throw new BadRequestException('Cohort filtering is not configured');
 
-    const where: any = {};
+    const where: Prisma.PSNProgressWhereInput = {};
 
     if (userId) {
       where.userId = userId;
@@ -607,7 +623,13 @@ export class PSNService {
     });
 
     // Group by user
-    const fellowsMap = new Map();
+    type Fellow = {
+      user: (typeof progressRecords)[number]['user'];
+      progress: typeof progressRecords;
+      completed: number;
+      total: number;
+    };
+    const fellowsMap = new Map<string, Fellow>();
 
     progressRecords.forEach((record) => {
       if (!fellowsMap.has(record.userId)) {
@@ -619,7 +641,7 @@ export class PSNService {
         });
       }
 
-      const fellow = fellowsMap.get(record.userId);
+      const fellow = fellowsMap.get(record.userId)!;
       fellow.progress.push(record);
       fellow.total++;
       if (record.completed) {
@@ -640,7 +662,7 @@ export class PSNService {
     };
   }
 
-  async getModuleAnalytics(adminId: string) {
+  async getModuleAnalytics(_adminId: string) {
     const modules = await this.prisma.pSNModule.findMany({
       orderBy: { order: 'asc' },
     });
@@ -696,84 +718,45 @@ export class PSNService {
   // ============================================
 
   async generateCertificate(userId: string) {
-    const user = await this.prisma.user.findUnique({
+    const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
+      select: { name: true },
     });
-
-    if (!user?.isPeerCounselor) {
-      throw new ForbiddenException('Access denied');
-    }
-
-    // Check if all modules are completed
-    const [totalModules, completedModules] = await Promise.all([
-      this.prisma.pSNModule.count(),
-      this.prisma.pSNProgress.count({
-        where: {
-          userId,
-          completed: true,
-        },
-      }),
-    ]);
-
-    if (completedModules < totalModules) {
-      throw new BadRequestException('All modules must be completed to generate certificate');
-    }
-
-    // Here you would generate the actual certificate
-    // For now, we'll return a placeholder
-
-    const certificateData = {
-      userId,
-      userName: user.name,
-      completionDate: new Date(),
-      certificateId: `PSN-CERT-${Date.now()}`,
-      programName: 'Peer Support Network Training Program',
-      issuer: 'SORO Mental Health Platform',
-    };
-
-    // Send certificate via email
-    await this.emailService.sendPSNCertificate(user.email, user.name, certificateData);
-
+    const certificate = await this.prisma.pSNCertificate.findUnique({ where: { userId } });
+    if (!certificate)
+      throw new BadRequestException(
+        'Complete the programme and request a Soro trainer review before downloading a certificate',
+      );
     return {
-      message: 'Certificate generated successfully',
-      certificate: certificateData,
+      certificate: {
+        name: user.name,
+        ...certificate,
+        programme: 'Soro peer support training',
+        scope:
+          'Programme completion only. Not a clinical licence or an accredited professional qualification.',
+      },
     };
   }
 
-  // ============================================
-  // HELPER METHODS
-  // ============================================
-
-  private calculateStreak(progressRecords: any[]): number {
-    if (progressRecords.length === 0) return 0;
-
-    // Sort by completion date
-    const sorted = progressRecords
-      .filter((p) => p.completedAt)
-      .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
-
-    if (sorted.length === 0) return 0;
-
-    let streak = 1;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    for (let i = 0; i < sorted.length - 1; i++) {
-      const current = new Date(sorted[i].completedAt);
-      const next = new Date(sorted[i + 1].completedAt);
-
-      current.setHours(0, 0, 0, 0);
-      next.setHours(0, 0, 0, 0);
-
-      const diffDays = Math.floor((current.getTime() - next.getTime()) / (1000 * 60 * 60 * 24));
-
-      if (diffDays === 1) {
-        streak++;
-      } else {
-        break;
-      }
+  private calculateStreak(records: { completedAt: Date | null }[]): number {
+    const dates = [
+      ...new Set(
+        records.flatMap((record) =>
+          record.completedAt ? [record.completedAt.toISOString().slice(0, 10)] : [],
+        ),
+      ),
+    ]
+      .sort()
+      .reverse();
+    let previous = new Date().setUTCHours(0, 0, 0, 0);
+    let streak = 0;
+    for (const date of dates) {
+      const current = Date.parse(date);
+      const gap = (previous - current) / 86400000;
+      if ((streak === 0 && gap > 1) || (streak > 0 && gap !== 1)) break;
+      streak++;
+      previous = current;
     }
-
     return streak;
   }
 }

@@ -1,6 +1,6 @@
 // src/modules/psn/dto/review-application.dto.ts
 
-import { IsString, IsEnum, IsOptional, MaxLength } from 'class-validator';
+import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class ReviewApplicationDto {
   @IsEnum(['Accepted', 'Rejected'], {

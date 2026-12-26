@@ -143,7 +143,7 @@ export interface AssessmentResult {
   moduleId: string;
   type: 'pre' | 'post';
   score: number;
-  answers: Record<string, any>;
+  answers: Record<string, unknown>;
   createdAt: string;
 }
 

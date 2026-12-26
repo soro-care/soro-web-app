@@ -1,17 +1,21 @@
+import { EncryptionService } from '../../common/encryption.service';
 // src/modules/survey/survey.service.ts
 
 import {
-  Injectable,
-  NotFoundException,
   BadRequestException,
   ConflictException,
+  Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateSurveyDto, UpdateSurveyDto, GetSurveyAnalyticsDto } from './dto';
+import { CreateSurveyDto, GetSurveyAnalyticsDto, UpdateSurveyDto } from './dto';
 
 @Injectable()
 export class SurveyService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private encryption: EncryptionService,
+  ) {}
 
   // ============================================
   // SURVEY SUBMISSION
@@ -45,18 +49,19 @@ export class SurveyService {
     const survey = await this.prisma.survey.create({
       data: {
         user: userId,
+        encryptedAnswers: dto.answers ? this.encryption.encrypt(JSON.stringify(dto.answers)) : null,
         ageRange: dto.ageRange,
         gender: dto.gender,
         concerns: dto.concerns,
         otherConcern: dto.otherConcern,
-        diagnosed: dto.diagnosed as any,
+        diagnosed: dto.diagnosed,
         diagnosisDetails: dto.diagnosisDetails,
       },
     });
 
     return {
       message: 'Survey submitted successfully',
-      survey,
+      survey: this.ownerSurvey(survey),
       recommendations: this.generateRecommendations(dto),
     };
   }
@@ -70,21 +75,25 @@ export class SurveyService {
       throw new NotFoundException('Survey not found. Please submit a survey first.');
     }
 
-    // Validate diagnosis details
-    if (dto.diagnosed === 'Yes' && !dto.diagnosisDetails) {
+    const diagnosed = dto.diagnosed ?? survey.diagnosed;
+    const details = dto.diagnosisDetails ?? survey.diagnosisDetails;
+    if (diagnosed === 'Yes' && !details?.trim())
       throw new BadRequestException('Diagnosis details are required when diagnosed is Yes');
-    }
+    if (diagnosed !== 'Yes') dto.diagnosisDetails = '';
 
     const updatedSurvey = await this.prisma.survey.update({
       where: { user: userId },
       data: {
+        ...(dto.answers && {
+          encryptedAnswers: this.encryption.encrypt(JSON.stringify(dto.answers)),
+        }),
         ...(dto.ageRange && { ageRange: dto.ageRange }),
         ...(dto.gender && { gender: dto.gender }),
         ...(dto.concerns && { concerns: dto.concerns }),
         ...(dto.otherConcern !== undefined && {
           otherConcern: dto.otherConcern,
         }),
-        ...(dto.diagnosed && { diagnosed: dto.diagnosed as any }),
+        ...(dto.diagnosed && { diagnosed: dto.diagnosed }),
         ...(dto.diagnosisDetails !== undefined && {
           diagnosisDetails: dto.diagnosisDetails,
         }),
@@ -93,7 +102,7 @@ export class SurveyService {
 
     return {
       message: 'Survey updated successfully',
-      survey: updatedSurvey,
+      survey: this.ownerSurvey(updatedSurvey),
     };
   }
 
@@ -121,8 +130,16 @@ export class SurveyService {
 
     return {
       hasSurvey: true,
-      survey,
+      survey: this.ownerSurvey(survey),
     };
+  }
+
+  private ownerSurvey<T extends { encryptedAnswers: string | null }>(survey: T) {
+    const { encryptedAnswers, ...data } = survey;
+    const answers: unknown = encryptedAnswers
+      ? JSON.parse(this.encryption.decrypt(encryptedAnswers))
+      : null;
+    return { ...data, answers };
   }
 
   async getSurveyStatus(userId: string) {
@@ -141,7 +158,12 @@ export class SurveyService {
   // ============================================
 
   private generateRecommendations(dto: CreateSurveyDto) {
-    const recommendations: any = {
+    const recommendations: {
+      professionals: string[];
+      resources: string[];
+      selfCare: string[];
+      urgency: string;
+    } = {
       professionals: [],
       resources: [],
       selfCare: [],
@@ -205,154 +227,38 @@ export class SurveyService {
   // ADMIN ANALYTICS
   // ============================================
 
-  async getSurveyAnalytics(adminId: string, query?: GetSurveyAnalyticsDto) {
-    const { ageRange, gender, concern, startDate, endDate } = query || {};
-
-    const where: any = {};
-
-    if (ageRange) {
-      where.ageRange = ageRange;
-    }
-
-    if (gender) {
-      where.gender = gender;
-    }
-
-    if (concern) {
-      where.concerns = {
-        has: concern,
-      };
-    }
-
-    if (startDate || endDate) {
-      where.createdAt = {};
-      if (startDate) {
-        where.createdAt.gte = new Date(startDate);
-      }
-      if (endDate) {
-        where.createdAt.lte = new Date(endDate);
-      }
-    }
-
-    const [surveys, totalCount] = await Promise.all([
-      this.prisma.survey.findMany({
-        where,
-        include: {
-          userRel: {
-            select: {
-              id: true,
-              pseudonymousId: true,
-              createdAt: true,
-            },
-          },
-        },
-      }),
-      this.prisma.survey.count({ where }),
+  async getSurveyAnalytics(adminId: string, _query?: GetSurveyAnalyticsDto) {
+    await this.prisma.auditLog.create({
+      data: { userId: adminId, action: 'survey.aggregate.read', resourceType: 'Survey' },
+    });
+    const [total, researchConsented] = await Promise.all([
+      this.prisma.survey.count(),
+      this.prisma.assessmentRecord.count({ where: { researchConsent: true } }),
     ]);
-
-    // Age range distribution
-    const ageRangeDistribution = await this.prisma.survey.groupBy({
-      by: ['ageRange'],
-      where,
-      _count: true,
-    });
-
-    // Gender distribution
-    const genderDistribution = await this.prisma.survey.groupBy({
-      by: ['gender'],
-      where,
-      _count: true,
-    });
-
-    // Diagnosis distribution
-    const diagnosisDistribution = await this.prisma.survey.groupBy({
-      by: ['diagnosed'],
-      where,
-      _count: true,
-    });
-
-    // Concerns analysis
-    const concernsMap = new Map<string, number>();
-    surveys.forEach((survey) => {
-      survey.concerns.forEach((concern) => {
-        concernsMap.set(concern, (concernsMap.get(concern) || 0) + 1);
-      });
-    });
-
-    const topConcerns = Array.from(concernsMap.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([concern, count]) => ({ concern, count }));
-
-    // Calculate trends over time
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-    const recentSurveys = await this.prisma.survey.count({
-      where: {
-        ...where,
-        createdAt: { gte: thirtyDaysAgo },
-      },
-    });
-
     return {
-      overview: {
-        totalSurveys: totalCount,
-        surveysLast30Days: recentSurveys,
-        completionRate: totalCount > 0 ? 100 : 0,
-      },
-      demographics: {
-        ageRange: ageRangeDistribution.map((item) => ({
-          range: item.ageRange,
-          count: item._count,
-          percentage: ((item._count / totalCount) * 100).toFixed(1),
-        })),
-        gender: genderDistribution.map((item) => ({
-          gender: item.gender,
-          count: item._count,
-          percentage: ((item._count / totalCount) * 100).toFixed(1),
-        })),
-      },
-      mentalHealth: {
-        diagnosed: diagnosisDistribution.map((item) => ({
-          status: item.diagnosed,
-          count: item._count,
-          percentage: ((item._count / totalCount) * 100).toFixed(1),
-        })),
-        topConcerns,
-      },
-      surveys: surveys.map((s) => ({
-        id: s.id,
-        userPseudonymousId: s.userRel.pseudonymousId,
-        ageRange: s.ageRange,
-        gender: s.gender,
-        concerns: s.concerns,
-        diagnosed: s.diagnosed,
-        submittedAt: s.createdAt,
-      })),
+      overview: { totalSurveys: total, researchConsentedRecords: researchConsented },
+      demographics: { ageRange: [], gender: [] },
+      mentalHealth: { diagnosed: [], topConcerns: [] },
+      surveys: [],
+      message:
+        'Legacy intake is not a research dataset. Individual clinical answers are excluded from admin operations. Research requires a separately reviewed protocol and consent.',
     };
   }
 
-  async getAllSurveys(adminId: string) {
-    const surveys = await this.prisma.survey.findMany({
-      include: {
-        userRel: {
-          select: {
-            id: true,
-            pseudonymousId: true,
-            name: true,
-            email: true,
-            createdAt: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
+  async getAllSurveys(adminId: string, query = { page: 1, limit: 20 }) {
+    await this.prisma.auditLog.create({
+      data: { userId: adminId, action: 'survey.metadata.read', resourceType: 'Survey' },
     });
-
-    return {
-      surveys,
-      total: surveys.length,
-    };
+    const [surveys, total] = await Promise.all([
+      this.prisma.survey.findMany({
+        select: { id: true, createdAt: true, updatedAt: true },
+        take: query.limit,
+        skip: (query.page - 1) * query.limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.survey.count(),
+    ]);
+    return { surveys, total, pagination: query };
   }
 
   async deleteSurvey(adminId: string, surveyId: string) {

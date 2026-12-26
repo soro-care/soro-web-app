@@ -1,4 +1,3 @@
-
 // ============================================
 // 📁 FILE: src/lib/seo.ts
 // SEO utilities and metadata generation
@@ -41,7 +40,7 @@ export function generateSEO({
     description,
     keywords: keywords.join(', '),
     authors: author ? [{ name: author }] : undefined,
-    
+
     openGraph: {
       title: fullTitle,
       description,
@@ -59,7 +58,7 @@ export function generateSEO({
       publishedTime,
       modifiedTime,
     },
-    
+
     twitter: {
       card: 'summary_large_image',
       title: fullTitle,
@@ -67,11 +66,11 @@ export function generateSEO({
       images: [image],
       creator: '@sorocare',
     },
-    
+
     alternates: {
       canonical,
     },
-    
+
     robots: {
       index: true,
       follow: true,

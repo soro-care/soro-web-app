@@ -1,23 +1,24 @@
+import { Prisma } from '@prisma/client';
 // src/modules/blog/blog.service.ts
 
 import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
-  BadRequestException,
-  ForbiddenException,
-  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
-  CreateBlogPostDto,
-  UpdateBlogPostDto,
-  CreateBlogCategoryDto,
-  UpdateBlogCategoryDto,
-  CreateBlogCommentDto,
-  UpdateBlogCommentDto,
-  GetBlogPostsQueryDto,
-  GetBlogCommentsQueryDto,
   ApproveCommentDto,
+  CreateBlogCategoryDto,
+  CreateBlogCommentDto,
+  CreateBlogPostDto,
+  GetBlogCommentsQueryDto,
+  GetBlogPostsQueryDto,
+  UpdateBlogCategoryDto,
+  UpdateBlogCommentDto,
+  UpdateBlogPostDto,
 } from './dto';
 
 @Injectable()
@@ -78,7 +79,7 @@ export class BlogService {
     const excerpt = dto.excerpt || dto.content.substring(0, 200).trim() + '...';
 
     // Handle categories
-    let categoryConnections = [];
+    let categoryConnections: { id: string }[] = [];
     if (dto.categories && dto.categories.length > 0) {
       categoryConnections = dto.categories.map((categoryId) => ({
         id: categoryId,
@@ -95,7 +96,7 @@ export class BlogService {
         author: authorId,
         tags: dto.tags || [],
         readTime,
-        published: dto.published ?? true,
+        published: dto.published ?? false,
         categories: {
           connect: categoryConnections,
         },
@@ -133,7 +134,7 @@ export class BlogService {
       where: { id: userId },
     });
 
-    if (post.author !== userId && user.role !== 'ADMIN' && user.role !== 'SUPERADMIN') {
+    if (!user || (post.author !== userId && user.role !== 'ADMIN' && user.role !== 'SUPERADMIN')) {
       throw new ForbiddenException('Not authorized to update this post');
     }
 
@@ -170,7 +171,7 @@ export class BlogService {
     }
 
     // Handle category updates
-    const updateData: any = {
+    const updateData: Prisma.BlogPostUpdateInput = {
       ...(dto.title && { title: dto.title }),
       ...(dto.title && { slug }),
       ...(dto.content && { content: dto.content, readTime }),
@@ -182,25 +183,8 @@ export class BlogService {
       ...(dto.published !== undefined && { published: dto.published }),
     };
 
-    // Handle categories separately if provided
-    if (dto.categories !== undefined) {
-      // Disconnect all existing categories
-      await this.prisma.blogPost.update({
-        where: { id: postId },
-        data: {
-          categories: {
-            set: [],
-          },
-        },
-      });
-
-      // Connect new categories
-      if (dto.categories.length > 0) {
-        updateData.categories = {
-          connect: dto.categories.map((catId) => ({ id: catId })),
-        };
-      }
-    }
+    if (dto.categories !== undefined)
+      updateData.categories = { set: dto.categories.map((id) => ({ id })) };
 
     const updatedPost = await this.prisma.blogPost.update({
       where: { id: postId },
@@ -238,7 +222,7 @@ export class BlogService {
       where: { id: userId },
     });
 
-    if (post.author !== userId && user.role !== 'ADMIN' && user.role !== 'SUPERADMIN') {
+    if (!user || (post.author !== userId && user.role !== 'ADMIN' && user.role !== 'SUPERADMIN')) {
       throw new ForbiddenException('Not authorized to delete this post');
     }
 
@@ -256,7 +240,7 @@ export class BlogService {
     };
   }
 
-  async getAllBlogPosts(query: GetBlogPostsQueryDto) {
+  async getAllBlogPosts(query: GetBlogPostsQueryDto, includeDrafts = false) {
     const {
       search,
       category,
@@ -269,7 +253,7 @@ export class BlogService {
       author,
     } = query;
 
-    const where: any = {};
+    const where: Prisma.BlogPostWhereInput = includeDrafts ? {} : { published: true };
 
     // Search in title, content, excerpt
     if (search) {
@@ -299,7 +283,7 @@ export class BlogService {
 
     // Filter by published status
     if (published !== undefined) {
-      where.published = published;
+      where.published = includeDrafts ? published : true;
     }
 
     // Filter by author
@@ -377,7 +361,7 @@ export class BlogService {
       },
     });
 
-    if (!post) {
+    if (!post || !post.published) {
       throw new NotFoundException('Blog post not found');
     }
 
@@ -412,7 +396,7 @@ export class BlogService {
       },
     });
 
-    if (!post) {
+    if (!post || !post.published) {
       throw new NotFoundException('Blog post not found');
     }
 
@@ -706,7 +690,10 @@ export class BlogService {
       where: { id: userId },
     });
 
-    if (comment.author !== userId && user.role !== 'ADMIN' && user.role !== 'SUPERADMIN') {
+    if (
+      !user ||
+      (comment.author !== userId && user.role !== 'ADMIN' && user.role !== 'SUPERADMIN')
+    ) {
       throw new ForbiddenException('Not authorized to delete this comment');
     }
 
@@ -722,10 +709,10 @@ export class BlogService {
   async getCommentsByPost(postId: string, query: GetBlogCommentsQueryDto) {
     const { page = 1, limit = 20, approved } = query;
 
-    const where: any = { post: postId };
+    const where: Prisma.BlogCommentWhereInput = { post: postId, approved: true };
 
     if (approved !== undefined) {
-      where.approved = approved;
+      where.approved = true;
     }
 
     const skip = (page - 1) * limit;

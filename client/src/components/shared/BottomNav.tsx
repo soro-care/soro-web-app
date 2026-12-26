@@ -1,48 +1,30 @@
-// ============================================
-// 📁 FILE: src/components/shared/BottomNav.tsx
-// Mobile bottom navigation (client view)
-// ============================================
-
 'use client';
-
-import { Home, Calendar, MessageCircle, User, FileText } from 'lucide-react';
+import { clientNavigation, isActiveRoute } from '@/lib/navigation';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { cn } from '@/lib/utils';
-
-export function BottomNav() {
+import { AvatarArt } from '@/components/experience/AvatarArt';
+export default function BottomNav() {
   const pathname = usePathname();
-
-  const navItems = [
-    { icon: Home, label: 'Home', href: '/dashboard' },
-    { icon: Calendar, label: 'Bookings', href: '/bookings' },
-    { icon: MessageCircle, label: 'Echo', href: '/echo' },
-    { icon: FileText, label: 'Blog', href: '/blog' },
-    { icon: User, label: 'Profile', href: '/profile' },
-  ];
-
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 safe-bottom bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800">
-      <div className="flex items-center justify-around h-16 px-2">
-        {navItems.map((item) => {
-          const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
-          
+    <nav
+      aria-label="Bottom navigation"
+      className="mobile-bottom-nav fixed inset-x-3 bottom-[calc(.65rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-lg rounded-full border border-border bg-card/95 p-1.5 shadow-[0_8px_32px_#071c3426] backdrop-blur-md lg:hidden"
+    >
+      <div className="grid grid-cols-5 gap-0.5">
+        {clientNavigation.map(({ href, label, avatar }) => {
+          const active = isActiveRoute(pathname, href);
           return (
             <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                'flex flex-col items-center justify-center gap-1 flex-1 h-full transition-colors',
-                isActive
-                  ? 'text-purple-600 dark:text-purple-400'
-                  : 'text-gray-600 dark:text-gray-400'
-              )}
+              key={href}
+              href={href}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex min-h-[68px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 text-[10px] font-semibold sm:text-xs ${active ? 'bg-secondary text-foreground' : 'text-muted-foreground'}`}
             >
-              <item.icon className="w-5 h-5" />
-              <span className="text-xs font-medium">{item.label}</span>
-              {isActive && (
-                <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-12 h-1 bg-gradient-to-r from-pink-500 to-purple-600 rounded-t-full" />
-              )}
+              <AvatarArt
+                kind={avatar}
+                className={`size-9 sm:size-10 ${active ? '' : 'grayscale opacity-65'}`}
+              />
+              <span>{label}</span>
             </Link>
           );
         })}

@@ -1,7 +1,7 @@
 // src/modules/notifications/dto/create-notification.dto.ts
 
-import { IsString, IsNotEmpty, IsEnum, IsOptional } from 'class-validator';
 import { NotificationType } from '@prisma/client';
+import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreateNotificationDto {
   @IsString()

@@ -40,3 +40,6 @@ docs
 
 # CI/CD
 .github
+.env*
+*.log
+test

@@ -1,14 +1,14 @@
 // src/modules/psn/dto/update-module.dto.ts
 
 import {
-  IsString,
-  IsOptional,
-  IsNumber,
   IsDateString,
-  Min,
+  IsNumber,
+  IsOptional,
+  IsString,
   Max,
-  MinLength,
   MaxLength,
+  Min,
+  MinLength,
 } from 'class-validator';
 
 export class UpdateModuleDto {

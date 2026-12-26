@@ -1,6 +1,6 @@
 // src/modules/echo/dto/moderate-echo.dto.ts
 
-import { IsBoolean, IsString, IsOptional, MaxLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class ModerateEchoDto {
   @IsBoolean()

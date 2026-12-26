@@ -1,38 +1,12 @@
-// src/config/database.config.ts
+import type { PoolConfig } from 'pg';
 
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-
-@Injectable()
-export class PrismaService
-  extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
-  constructor() {
-    super({
-      log:
-        process.env.NODE_ENV === 'development'
-          ? ['query', 'error', 'warn']
-          : ['error'],
-    });
-  }
-
-  async onModuleInit() {
-    await this.$connect();
-    console.log('✅ Database connected');
-  }
-
-  async onModuleDestroy() {
-    await this.$disconnect();
-  }
-
-  // Helper method for health checks
-  async healthCheck(): Promise<boolean> {
-    try {
-      await this.$queryRaw`SELECT 1`;
-      return true;
-    } catch {
-      return false;
-    }
-  }
+export function databasePoolConfig(env = process.env): PoolConfig {
+  return {
+    connectionString: env.DATABASE_URL,
+    max: Number(env.DB_POOL_MAX || 5),
+    connectionTimeoutMillis: Number(env.DB_CONNECT_TIMEOUT_MS || 10000),
+    idleTimeoutMillis: 30000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
+  };
 }

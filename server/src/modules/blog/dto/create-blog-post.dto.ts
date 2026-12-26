@@ -1,15 +1,18 @@
 // src/modules/blog/dto/create-blog-post.dto.ts
 
 import {
-  IsString,
-  IsNotEmpty,
-  IsOptional,
+  ArrayMaxSize,
+  IsUrl,
+  ValidateIf,
   IsArray,
   IsBoolean,
-  MinLength,
-  MaxLength,
+  IsNotEmpty,
   IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export class CreateBlogPostDto {
@@ -21,6 +24,7 @@ export class CreateBlogPostDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100000)
   @MinLength(100)
   content: string;
 
@@ -31,16 +35,23 @@ export class CreateBlogPostDto {
 
   @IsOptional()
   @IsString()
+  @ValidateIf((_object, value: unknown) => value !== '')
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(2000)
   featuredImage?: string;
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(30)
   @IsString({ each: true })
+  @MaxLength(100, { each: true })
   categories?: string[];
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(30)
   @IsString({ each: true })
+  @MaxLength(100, { each: true })
   tags?: string[];
 
   @IsOptional()

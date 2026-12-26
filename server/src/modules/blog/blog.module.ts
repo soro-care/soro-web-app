@@ -1,12 +1,15 @@
 // src/modules/blog/blog.module.ts
 
-import { Module, Global } from '@nestjs/common';
+import { EditorController } from './editor.controller';
+import { Global, Module } from '@nestjs/common';
 import { BlogController } from './blog.controller';
 import { BlogService } from './blog.service';
+import { UsersModule } from '../users/users.module';
 
 @Global()
 @Module({
-  controllers: [BlogController],
+  imports: [UsersModule],
+  controllers: [BlogController, EditorController],
   providers: [BlogService],
   exports: [BlogService],
 })

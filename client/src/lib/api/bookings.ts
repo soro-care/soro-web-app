@@ -1,98 +1,113 @@
-// ============================================
-// 📁 FILE: src/lib/api/bookings.ts
-// Booking API functions - TYPE SAFE VERSION
-// ============================================
-
 import { apiClient } from './client';
 
-export interface Professional {
-  id: string;
+export type BookingStatus = 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled' | 'Rescheduled';
+export type BookingModality = 'Video' | 'Audio';
+
+export interface BookingUser {
   name: string;
   avatar?: string;
-  specialization: string;
-  bio: string;
-  yearsOfExperience: number;
-  availability: AvailabilitySlot[];
+  userId?: string;
 }
 
-export interface AvailabilitySlot {
-  day: string;
-  slots: TimeSlot[];
-}
-
-export interface TimeSlot {
-  start: string;
-  end: string;
-  isBooked?: boolean;
+export interface BookingProfessional {
+  name: string;
+  avatar?: string;
+  isPeerCounselor: boolean;
+  counselorId?: string;
+  specialization?: string;
 }
 
 export interface Booking {
   id: string;
-  user: Professional;
   date: string;
   startTime: string;
   endTime: string;
-  modality: 'Video' | 'Audio';
+  modality: BookingModality;
   concern: string;
   notes?: string;
-  status: 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled';
+  status: BookingStatus;
   meetingLink?: string;
+  meetingPassword?: string;
+  cancellationReason?: string;
   createdAt: string;
+  user?: BookingUser;
+  professional?: BookingProfessional;
 }
 
 export interface CreateBookingData {
   professionalId: string;
-  date: string;
-  startTime: string;
-  endTime: string;
-  modality: 'Video' | 'Audio';
+  date: string; // ISO date string
+  startTime: string; // HH:MM
+  endTime: string; // HH:MM
+  modality: BookingModality;
   concern: string;
   notes?: string;
 }
 
-export interface RescheduleBookingData {
-  date: string;
-  startTime: string;
-  endTime: string;
-  reason?: string;
-}
-
 export const bookingsAPI = {
-  getProfessionals: async (): Promise<Professional[]> => {
-    const response = await apiClient.get('/users/professionals/all');
-    return response.data;
+  // GET /bookings — returns { message, data, pagination }
+  getMyBookings: async (params?: {
+    status?: BookingStatus;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    data: Booking[];
+    pagination: { total: number; totalPages: number; page: number };
+  }> => {
+    const res = await apiClient.get('/bookings', { params });
+    return res.data;
   },
 
-  getProfessional: async (id: string): Promise<Professional> => {
-    const response = await apiClient.get(`/users/${id}`);
-    return response.data;
+  // GET /bookings/:id
+  getBooking: async (id: string): Promise<{ data: Booking }> => {
+    const res = await apiClient.get(`/bookings/${id}`);
+    return res.data;
   },
 
-  getAvailability: async (professionalId: string): Promise<AvailabilitySlot[]> => {
-    const response = await apiClient.get(`/availability/professional/${professionalId}`);
-    return response.data;
+  // POST /bookings
+  createBooking: async (
+    data: CreateBookingData,
+  ): Promise<{ message: string; data: Partial<Booking> }> => {
+    const res = await apiClient.post('/bookings', data);
+    return res.data;
   },
 
-  createBooking: async (data: CreateBookingData): Promise<Booking> => {
-    const response = await apiClient.post('/bookings', data);
-    return response.data;
+  // PUT /bookings/:id/cancel
+  cancelBooking: async (id: string, cancellationReason: string): Promise<void> => {
+    await apiClient.put(`/bookings/${id}/cancel`, { cancellationReason });
   },
 
-  getMyBookings: async (): Promise<Booking[]> => {
-    const response = await apiClient.get('/bookings');
-    return response.data;
+  confirmReschedule: async (id: string, accept: boolean): Promise<void> => {
+    await apiClient.put(`/bookings/${id}/confirm-reschedule`, { accept });
   },
 
-  getBooking: async (id: string): Promise<Booking> => {
-    const response = await apiClient.get(`/bookings/${id}`);
-    return response.data;
+  // PUT /bookings/:id/confirm  (professional)
+  confirmBooking: async (id: string): Promise<void> => {
+    await apiClient.put(`/bookings/${id}/confirm`);
   },
 
-  cancelBooking: async (id: string, reason: string): Promise<void> => {
-    await apiClient.put(`/bookings/${id}/cancel`, { cancellationReason: reason });
+  // PUT /bookings/:id/complete  (professional)
+  completeBooking: async (id: string): Promise<void> => {
+    await apiClient.put(`/bookings/${id}/complete`);
   },
 
-  rescheduleBooking: async (id: string, data: RescheduleBookingData): Promise<void> => {
+  // PUT /bookings/:id/reschedule  (professional)
+  rescheduleBooking: async (
+    id: string,
+    data: { newDate: string; newStartTime: string; newEndTime: string; reason?: string },
+  ): Promise<void> => {
     await apiClient.put(`/bookings/${id}/reschedule`, data);
+  },
+
+  // GET /users/professionals/all
+  getProfessionals: async (): Promise<{ message: string; data: unknown[] }> => {
+    const res = await apiClient.get('/users/professionals/all');
+    return res.data;
+  },
+
+  // GET /availability/professional/:id
+  getProfessionalAvailability: async (professionalId: string) => {
+    const res = await apiClient.get(`/availability/professional/${professionalId}`);
+    return res.data;
   },
 };

@@ -1,6 +1,6 @@
 // src/modules/echo/dto/report-echo.dto.ts
 
-import { IsString, IsNotEmpty, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 export class ReportEchoDto {
   @IsString()

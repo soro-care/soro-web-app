@@ -1,6 +1,6 @@
 // src/modules/psn/dto/mark-video-watched.dto.ts
 
-import { IsString, IsNotEmpty } from 'class-validator';
+import { IsNotEmpty, IsString } from 'class-validator';
 
 export class MarkVideoWatchedDto {
   @IsString()

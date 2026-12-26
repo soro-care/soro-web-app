@@ -1,11 +1,11 @@
 {
-  "name": "SORO - Mental Health Support",
+  "name": "SORO - Mental Health Support Platform",
   "short_name": "SORO",
-  "description": "Your mental health companion",
-  "theme_color": "#ef4444",
-  "background_color": "#ffffff",
+  "description": "Your trusted companion for mental wellness. Connect with certified professionals, access self-help tools, and join a supportive community.",
+  "theme_color": "#0759a9",
+  "background_color": "#0f1b2c",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "scope": "/",
   "start_url": "/",
   "icons": [
@@ -25,13 +25,13 @@
   "shortcuts": [
     {
       "name": "Book Session",
-      "url": "/bookings/new",
+      "url": "/sessions/book",
       "description": "Book a counseling session"
     },
     {
       "name": "Share Story",
-      "url": "/echo/share",
-      "description": "Share an anonymous story"
+      "url": "/echoes",
+      "description": "Share a pseudonymous story on Soro Echoes"
     }
   ]
 }

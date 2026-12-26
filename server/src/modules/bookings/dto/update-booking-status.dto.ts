@@ -1,5 +1,5 @@
 // src/modules/users/dto/get-users-query.dto.ts
-import { IsString, IsOptional } from 'class-validator';
+import { IsOptional, IsString } from 'class-validator';
 
 export class UpdateBookingStatusDto {
   @IsOptional()

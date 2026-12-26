@@ -2,12 +2,12 @@
 
 import { Module } from '@nestjs/common';
 import { MulterModule } from '@nestjs/platform-express';
+import { PrismaModule } from '../../prisma/prisma.module';
+import { AuthModule } from '../auth/auth.module';
+import { EmailModule } from '../email/email.module';
+import { CloudinaryService } from './cloudinary.service';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
-import { CloudinaryService } from './cloudinary.service';
-import { PrismaModule } from '../../prisma/prisma.module';
-import { EmailModule } from '../email/email.module';
-import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [

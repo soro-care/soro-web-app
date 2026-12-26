@@ -1,6 +1,6 @@
 // src/modules/survey/dto/get-survey-analytics.dto.ts
 
-import { IsOptional, IsString, IsDateString } from 'class-validator';
+import { IsDateString, IsOptional, IsString } from 'class-validator';
 
 export class GetSurveyAnalyticsDto {
   @IsOptional()

@@ -1,6 +1,6 @@
 // src/modules/echo/dto/add-echo-comment.dto.ts
 
-import { IsString, IsNotEmpty, MinLength, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class AddEchoCommentDto {
   @IsString()

@@ -5,15 +5,7 @@ export class AvailabilityHelpers {
    * Get the next occurrence of a specific day of the week
    */
   static getNextDateForDay(dayOfWeek: string): Date {
-    const days = [
-      'Sunday',
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-    ];
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const targetDayIndex = days.indexOf(dayOfWeek);
     const today = new Date();
     const todayIndex = today.getDay();
@@ -48,15 +40,7 @@ export class AvailabilityHelpers {
    * Get day of week from date
    */
   static getDayOfWeek(date: Date): string {
-    const days = [
-      'Sunday',
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-    ];
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return days[date.getDay()];
   }
 
@@ -144,15 +128,7 @@ export class AvailabilityHelpers {
    * Get all days of the week
    */
   static getAllDays(): string[] {
-    return [
-      'Sunday',
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-    ];
+    return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   }
 
   /**
@@ -161,9 +137,6 @@ export class AvailabilityHelpers {
   static sortSlots(
     slots: { startTime: string; endTime: string }[],
   ): { startTime: string; endTime: string }[] {
-    return slots.sort(
-      (a, b) =>
-        this.timeToMinutes(a.startTime) - this.timeToMinutes(b.startTime),
-    );
+    return slots.sort((a, b) => this.timeToMinutes(a.startTime) - this.timeToMinutes(b.startTime));
   }
 }

@@ -1,42 +1,43 @@
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 // src/modules/blog/blog.controller.ts
 
 import {
-  Controller,
-  Post,
-  Get,
-  Put,
-  Delete,
   Body,
-  Param,
-  Query,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { BlogService } from './blog.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { AdminGuard } from '../auth/guards/admin.guard';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
-  CreateBlogPostDto,
-  UpdateBlogPostDto,
-  CreateBlogCategoryDto,
-  UpdateBlogCategoryDto,
-  CreateBlogCommentDto,
-  UpdateBlogCommentDto,
-  GetBlogPostsQueryDto,
-  GetBlogCommentsQueryDto,
-  ApproveCommentDto,
-} from './dto';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
   ApiBearerAuth,
-  ApiQuery,
-  ApiParam,
   ApiBody,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AdminGuard } from '../auth/guards/admin.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { BlogService } from './blog.service';
+import {
+  ApproveCommentDto,
+  CreateBlogCategoryDto,
+  CreateBlogCommentDto,
+  CreateBlogPostDto,
+  GetBlogCommentsQueryDto,
+  GetBlogPostsQueryDto,
+  UpdateBlogCategoryDto,
+  UpdateBlogCommentDto,
+  UpdateBlogPostDto,
+} from './dto';
 
 @ApiTags('Blog')
 @Controller('blog')
@@ -293,7 +294,7 @@ export class BlogController {
   }
 
   @Put('posts/:postId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   @ApiOperation({
     summary: 'Update blog post',
     description: 'Update an existing blog post',
@@ -343,7 +344,7 @@ export class BlogController {
   }
 
   @Delete('posts/:postId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Delete blog post',
@@ -738,7 +739,7 @@ export class BlogController {
   }
 
   @Put('comments/:commentId/approve')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiOperation({
     summary: 'Approve comment',
     description: 'Approve or reject a comment (Admin only)',

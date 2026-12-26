@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Generated service worker assets
+/public/workbox-*.js
+/public/worker-*.js
+!.env.example
+
+/playwright-report/
+/test-results/

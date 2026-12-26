@@ -1,20 +1,24 @@
+import { Prisma } from '@prisma/client';
+import { EncryptionService } from '../../common/encryption.service';
 // src/modules/users/users.service.ts
 
 import {
-  Injectable,
-  NotFoundException,
   BadRequestException,
   ConflictException,
+  Injectable,
+  NotFoundException,
+  NotImplementedException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CloudinaryService } from './cloudinary.service';
 import { EmailService } from '../email/email.service';
-import { UpdateUserDto, UpdateUsernameDto, GetUsersQueryDto, ContactFormDto } from './dto';
+import { CloudinaryService } from './cloudinary.service';
+import { ContactFormDto, GetUsersQueryDto, UpdateUserDto, UpdateUsernameDto } from './dto';
 
 @Injectable()
 export class UsersService {
   constructor(
     private prisma: PrismaService,
+    private encryption: EncryptionService,
     private cloudinaryService: CloudinaryService,
     private emailService: EmailService,
   ) {}
@@ -75,6 +79,13 @@ export class UsersService {
 
     // If email is being updated, check availability
     if (dto.email) {
+      const current = await this.prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { email: true },
+      });
+      if (dto.email.toLowerCase().trim() !== current.email)
+        throw new BadRequestException('Contact support to change your verified email address');
+      dto.email = current.email;
       const existingEmail = await this.prisma.user.findUnique({
         where: { email: dto.email },
       });
@@ -157,17 +168,7 @@ export class UsersService {
       select: { avatar: true },
     });
 
-    // Delete old avatar if exists
-    if (user.avatar) {
-      try {
-        const publicId = this.cloudinaryService.extractPublicId(user.avatar);
-        await this.cloudinaryService.deleteImage(publicId);
-      } catch (error) {
-        // Continue even if deletion fails
-        console.error('Failed to delete old avatar:', error);
-      }
-    }
-
+    if (!user) throw new NotFoundException('User not found');
     // Upload new avatar
     const uploadResult = await this.cloudinaryService.uploadImage(file, 'soro-avatars');
 
@@ -180,6 +181,17 @@ export class UsersService {
         avatar: true,
       },
     });
+
+    // Delete old avatar if exists
+    if (user.avatar) {
+      try {
+        const publicId = this.cloudinaryService.extractPublicId(user.avatar);
+        await this.cloudinaryService.deleteImage(publicId);
+      } catch (error) {
+        // Continue even if deletion fails
+        void error; // The replacement is saved; stale asset cleanup can be retried.
+      }
+    }
 
     return {
       message: 'Avatar uploaded successfully',
@@ -250,13 +262,13 @@ export class UsersService {
     const skip = (page - 1) * limit;
 
     // Build where clause
-    const where: any = {};
+    const where: Prisma.UserWhereInput = {};
 
-    if (role && role !== 'all') {
+    if (role) {
       where.role = role;
     }
 
-    if (status && status !== 'all') {
+    if (status) {
       where.status = status;
     }
 
@@ -328,9 +340,7 @@ export class UsersService {
 
     // Implement follow logic here when you add followers/following fields to schema
 
-    return {
-      message: 'User followed successfully',
-    };
+    throw new NotImplementedException('Following users is not enabled');
   }
 
   // ============================================
@@ -359,54 +369,29 @@ export class UsersService {
       throw new BadRequestException('Name and email are required');
     }
 
-    // Email to support team
-    const supportEmailHtml = `
-      <!DOCTYPE html>
-      <html lang="en">
-      <head><meta charset="UTF-8"/><title>New Contact Form Submission</title></head>
-      <body style="font-family:Arial,sans-serif;background:#F4F6FA;margin:0;padding:10px;">
-        <table align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">
-          <tr>
-            <td style="background:#30459D;padding:20px;text-align:center;">
-              <img src="https://res.cloudinary.com/dc6ndqxuz/image/upload/v1758374700/soro_czovt6.png"
-                alt="Soro Logo" width="100" style="display:block;margin:0 auto 10px;"/>
-              <h1 style="color:#FFF;font-size:24px;margin:0;">New Contact Form Submission</h1>
-            </td>
-          </tr>
-          <tr>
-            <td style="background:#FFF;padding:25px;border:1px solid #E5E9F2;">
-              <div style="background:#F8FAFF;padding:20px;border-radius:6px;margin:20px 0;">
-                <h2 style="margin:0 0 10px;color:#30459D;font-size:18px;">Contact Details</h2>
-                <p><strong>Name:</strong> ${name}</p>
-                <p><strong>Email:</strong> ${email}</p>
-                <p><strong>User Type:</strong> ${userId ? 'Authenticated User' : 'Guest User'}</p>
-                <p><strong>Submitted:</strong> ${new Date().toLocaleString()}</p>
-              </div>
-              <div style="background:#F8FAFF;padding:20px;border-radius:6px;margin:20px 0;">
-                <h2 style="margin:0 0 10px;color:#30459D;font-size:18px;">Message</h2>
-                <p style="margin:0;">${dto.message.replace(/\n/g, '<br>')}</p>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td style="background:#FAFBFF;padding:15px;text-align:center;font-size:12px;color:#888;">
-              © ${new Date().getFullYear()} Soro Care. All rights reserved.
-            </td>
-          </tr>
-        </table>
-      </body>
-      </html>
-    `;
-
-    // Send email to support
+    if (!name || !email) throw new BadRequestException('Name and email are required');
+    const ticket = await this.prisma.supportTicket.create({
+      data: {
+        userId,
+        name,
+        email,
+        purpose: dto.purpose ?? 'support',
+        organization: dto.organization?.trim(),
+        encryptedMessage: this.encryption.encrypt(dto.message),
+      },
+    });
     await this.emailService.sendEmail(
-      'hello@soro.care',
-      `New Contact Form Submission from ${name}`,
-      supportEmailHtml,
+      (dto.purpose === 'partnership' ? process.env.PARTNERSHIP_EMAIL : process.env.SUPPORT_EMAIL) ||
+        process.env.SUPPORT_EMAIL ||
+        'support@soro.care',
+      `New Soro ${dto.purpose || 'support'} request`,
+      `<p>A support request has been saved. Ticket reference: ${ticket.id}. Sign in to review it.</p>`,
     );
-
-    return {
-      message: 'Your message has been sent successfully',
-    };
+    await this.emailService.sendEmail(
+      email,
+      'We received your message — Soro',
+      `<p>Thank you for getting in touch. Your reference is ${ticket.id}.</p><p>Our team will review your message. This inbox is not an emergency service.</p>`,
+    );
+    return { message: 'Your support request has been saved', ticketId: ticket.id };
   }
 }

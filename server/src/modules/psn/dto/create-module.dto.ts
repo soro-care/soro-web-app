@@ -1,15 +1,15 @@
 // src/modules/psn/dto/create-module.dto.ts
 
 import {
-  IsString,
+  IsDateString,
   IsNotEmpty,
   IsNumber,
-  IsDateString,
   IsOptional,
-  Min,
+  IsString,
   Max,
-  MinLength,
   MaxLength,
+  Min,
+  MinLength,
 } from 'class-validator';
 
 export class CreateModuleDto {
