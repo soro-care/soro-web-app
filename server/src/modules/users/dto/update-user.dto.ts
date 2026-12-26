@@ -1,14 +1,14 @@
 // src/modules/users/dto/update-user.dto.ts
 
 import {
-  IsString,
-  IsOptional,
-  IsEmail,
-  MinLength,
-  MaxLength,
-  Matches,
   IsArray,
+  IsEmail,
   IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
 } from 'class-validator';
 
 export class UpdateUserDto {

@@ -1,300 +1,164 @@
-// ============================================
-// 📁 FILE: src/app/(admin)/dashboard/page.tsx
-// Admin Dashboard Overview
-// ============================================
-
 'use client';
-
-import { useState, useEffect } from 'react';
-import { Card } from '@/components/ui/card';
-import {
-  Users,
-  Calendar,
-  TrendingUp,
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  ArrowUp,
-  ArrowDown,
-} from 'lucide-react';
-import { adminAPI, type AdminStats } from '@/lib/api/admin';
-import { toast } from 'sonner';
-import { motion } from 'framer-motion';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { ArrowUpRight, CalendarDays, FileText, Leaf, Users, UserCheck } from 'lucide-react';
+import { adminAPI } from '@/lib/api/admin';
+import { useAuthStore } from '@/lib/stores/authStore';
 import { Button } from '@/components/ui/button';
-
 export default function AdminDashboard() {
-  const [stats, setStats] = useState<AdminStats | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    loadStats();
-  }, []);
-
-  const loadStats = async () => {
-    try {
-      setIsLoading(true);
-      const data = await adminAPI.getStats();
-      setStats(data);
-    } catch (error) {
-      toast.error('Failed to load dashboard stats');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const quickStats = [
-    {
-      label: 'Total Users',
-      value: stats?.totalUsers || 0,
-      change: '+12%',
-      trend: 'up',
-      icon: Users,
-      color: 'from-blue-500 to-cyan-600',
-      href: '/admin/users',
-    },
-    {
-      label: 'Total Bookings',
-      value: stats?.totalBookings || 0,
-      change: `${stats?.pendingBookings || 0} pending`,
-      trend: 'neutral',
-      icon: Calendar,
-      color: 'from-purple-500 to-indigo-600',
-      href: '/admin/bookings',
-    },
-    {
-      label: 'Active Users',
-      value: stats?.activeUsers || 0,
-      change: '+8%',
-      trend: 'up',
-      icon: TrendingUp,
-      color: 'from-green-500 to-emerald-600',
-      href: '/admin/users?status=active',
-    },
-    {
-      label: 'Flagged Content',
-      value: stats?.flaggedContent || 0,
-      change: 'Needs review',
-      trend: stats && stats.flaggedContent > 0 ? 'down' : 'neutral',
-      icon: AlertCircle,
-      color: 'from-red-500 to-orange-600',
-      href: '/admin/moderation',
-    },
-  ];
-
-  const recentActivity = [
-    {
-      type: 'user',
-      message: 'New user registered',
-      time: '2 minutes ago',
-      icon: Users,
-      color: 'text-blue-600',
-    },
-    {
-      type: 'booking',
-      message: 'Booking confirmed',
-      time: '15 minutes ago',
-      icon: CheckCircle2,
-      color: 'text-green-600',
-    },
-    {
-      type: 'story',
-      message: 'Story flagged for review',
-      time: '1 hour ago',
-      icon: AlertCircle,
-      color: 'text-red-600',
-    },
-    {
-      type: 'booking',
-      message: 'New booking request',
-      time: '2 hours ago',
-      icon: Clock,
-      color: 'text-yellow-600',
-    },
-  ];
-
+  const user = useAuthStore((s) => s.user);
+  const query = useQuery({ queryKey: ['admin-stats'], queryFn: adminAPI.getStats });
+  const stats = query.data;
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold mb-2">Admin Dashboard</h1>
-        <p className="text-gray-600 dark:text-gray-300">
-          Monitor and manage your platform
-        </p>
-      </div>
-
-      {/* Quick Stats */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {quickStats.map((stat, index) => (
-          <motion.div
-            key={stat.label}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.1 }}
-          >
-            <Link href={stat.href}>
-              <Card className="p-6 hover:shadow-xl transition-shadow cursor-pointer">
-                <div className="flex items-start justify-between mb-4">
-                  <div
-                    className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${stat.color} flex items-center justify-center`}
-                  >
-                    <stat.icon className="w-6 h-6 text-white" />
-                  </div>
-                  {stat.change && (
-                    <div className="flex items-center gap-1 text-xs">
-                      {stat.trend === 'up' && (
-                        <ArrowUp className="w-3 h-3 text-green-600" />
-                      )}
-                      {stat.trend === 'down' && (
-                        <ArrowDown className="w-3 h-3 text-red-600" />
-                      )}
-                      <span
-                        className={
-                          stat.trend === 'up'
-                            ? 'text-green-600'
-                            : stat.trend === 'down'
-                            ? 'text-red-600'
-                            : 'text-gray-600'
-                        }
-                      >
-                        {stat.change}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className="text-3xl font-bold mb-1">{stat.value}</div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">{stat.label}</div>
-              </Card>
-            </Link>
-          </motion.div>
-        ))}
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Overview Stats */}
-        <div className="lg:col-span-2">
-          <Card className="p-6">
-            <h2 className="text-xl font-bold mb-6">Platform Overview</h2>
-
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-6">
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
-                    Professionals
-                  </p>
-                  <p className="text-2xl font-bold">{stats?.totalProfessionals || 0}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
-                    Completed Sessions
-                  </p>
-                  <p className="text-2xl font-bold">{stats?.completedBookings || 0}</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-6">
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
-                    Echo Stories
-                  </p>
-                  <p className="text-2xl font-bold">{stats?.totalEchoStories || 0}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
-                    New Users (Month)
-                  </p>
-                  <p className="text-2xl font-bold">{stats?.newUsersThisMonth || 0}</p>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-600 dark:text-gray-400">
-                    Pending Bookings
-                  </span>
-                  <span className="text-lg font-bold text-orange-600">
-                    {stats?.pendingBookings || 0}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        {/* Recent Activity */}
+    <div className="space-y-7">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Card className="p-6">
-            <h2 className="text-xl font-bold mb-6">Recent Activity</h2>
-
-            <div className="space-y-4">
-              {recentActivity.map((activity, index) => (
-                <div key={index} className="flex items-start gap-3">
-                  <div
-                    className={`w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0 ${activity.color}`}
-                  >
-                    <activity.icon className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{activity.message}</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {activity.time}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <Link href="/admin/analytics">
-              <Button variant="outline" className="w-full mt-6">
-                View All Activity
-              </Button>
-            </Link>
-          </Card>
+          <p className="mb-2 text-xs uppercase tracking-[.18em] text-foreground/50">
+            A little care. A lasting difference.
+          </p>
+          <h1 className="font-semibold">Your community, at a glance.</h1>
+          <p className="mt-2 text-sm text-foreground/60">
+            Welcome back, {user?.name?.split(' ')[0] || 'there'}. Here’s what needs your attention.
+          </p>
         </div>
+        <Button asChild>
+          <Link href="/content/new">
+            <FileText size={16} /> Create a Drop
+          </Link>
+        </Button>
       </div>
-
-      {/* Quick Actions */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link href="/admin/users">
-          <Card className="p-6 hover:shadow-lg transition-shadow cursor-pointer group">
-            <Users className="w-8 h-8 text-blue-600 mb-3 group-hover:scale-110 transition-transform" />
-            <h3 className="font-semibold mb-1">Manage Users</h3>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              View and manage all users
-            </p>
-          </Card>
-        </Link>
-
-        <Link href="/admin/bookings">
-          <Card className="p-6 hover:shadow-lg transition-shadow cursor-pointer group">
-            <Calendar className="w-8 h-8 text-purple-600 mb-3 group-hover:scale-110 transition-transform" />
-            <h3 className="font-semibold mb-1">Bookings</h3>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              Monitor all sessions
-            </p>
-          </Card>
-        </Link>
-
-        <Link href="/admin/moderation">
-          <Card className="p-6 hover:shadow-lg transition-shadow cursor-pointer group">
-            <AlertCircle className="w-8 h-8 text-red-600 mb-3 group-hover:scale-110 transition-transform" />
-            <h3 className="font-semibold mb-1">Moderation</h3>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              Review flagged content
-            </p>
-          </Card>
-        </Link>
-
-        <Link href="/admin/analytics">
-          <Card className="p-6 hover:shadow-lg transition-shadow cursor-pointer group">
-            <TrendingUp className="w-8 h-8 text-green-600 mb-3 group-hover:scale-110 transition-transform" />
-            <h3 className="font-semibold mb-1">Analytics</h3>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              View detailed insights
-            </p>
-          </Card>
-        </Link>
-      </div>
+      {query.isPending && <p role="status">Loading your community overview…</p>}
+      {query.isError && (
+        <div role="alert" className="workspace-panel p-5">
+          Unable to load the overview.{' '}
+          <button className="underline" onClick={() => query.refetch()}>
+            Try again
+          </button>
+        </div>
+      )}
+      {stats && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              {
+                label: 'Community members',
+                value: stats.totalUsers,
+                detail: `${stats.newUsersThisMonth} joined this month`,
+                icon: Users,
+                href: '/users',
+              },
+              {
+                label: 'Care professionals',
+                value: stats.totalProfessionals,
+                detail: 'Registered on Soro',
+                icon: UserCheck,
+                href: '/users?role=PROFESSIONAL',
+              },
+              {
+                label: 'Total bookings',
+                value: stats.totalBookings,
+                detail: `${stats.pendingBookings} awaiting confirmation`,
+                icon: CalendarDays,
+                href: '/all-bookings',
+              },
+              {
+                label: 'Completed sessions',
+                value: stats.completedBookings,
+                detail: 'Connections made',
+                icon: Leaf,
+                href: '/all-bookings',
+              },
+            ].map(({ label, value, detail, icon: Icon, href }) => (
+              <Link
+                href={href}
+                key={label}
+                className="workspace-panel p-4 transition-transform hover:-translate-y-1"
+              >
+                <div className="mb-5 flex items-center gap-3">
+                  <span className="rounded-lg border border-foreground/10 bg-accent/10 p-2">
+                    <Icon size={18} />
+                  </span>
+                  <p className="text-sm">{label}</p>
+                </div>
+                <div className="rounded-xl border border-foreground/10 px-4 py-3">
+                  <p className="text-3xl font-semibold tracking-tight">{value.toLocaleString()}</p>
+                  <p className="mt-2 text-xs text-foreground/55">{detail}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <section className="workspace-panel overflow-hidden">
+              <div className="flex items-center justify-between border-b border-foreground/10 bg-accent/10 p-5">
+                <h2 className="font-semibold">Your next steps</h2>
+                <ArrowUpRight size={18} />
+              </div>
+              {[
+                {
+                  label: 'Bookings awaiting confirmation',
+                  href: '/all-bookings',
+                  count: stats.pendingBookings,
+                },
+                {
+                  label: 'Write something that helps someone',
+                  href: '/content',
+                  count: 'Soro Drops',
+                },
+                {
+                  label: 'Respond to support & partnership enquiries',
+                  href: '/support-tickets',
+                  count: 'Open inbox',
+                },
+                ...(user?.role === 'SUPERADMIN'
+                  ? [
+                      {
+                        label: 'Content awaiting moderation',
+                        href: '/moderation',
+                        count: stats.flaggedContent,
+                      },
+                      {
+                        label: 'Review peer applications',
+                        href: '/peer-applications',
+                        count: 'Review',
+                      },
+                    ]
+                  : []),
+              ].map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex items-center justify-between gap-4 border-b border-foreground/5 px-5 py-4 text-sm last:border-0 hover:bg-accent/5"
+                >
+                  <span>{item.label}</span>
+                  <span className="shrink-0 rounded-full bg-accent/20 px-3 py-1 text-xs">
+                    {item.count}
+                  </span>
+                </Link>
+              ))}
+            </section>
+            <section className="workspace-panel p-6">
+              <p className="text-xs uppercase tracking-widest text-foreground/50">
+                Community pulse
+              </p>
+              <h2 className="mt-3 text-xl font-semibold">Space to speak. People who listen.</h2>
+              <div className="mt-6 grid grid-cols-2 gap-4">
+                <div className="rounded-2xl bg-accent/25 p-5">
+                  <p className="text-3xl font-semibold">{stats.totalEchoStories}</p>
+                  <p className="mt-2 text-sm">Echo stories shared</p>
+                </div>
+                <div className="rounded-2xl bg-accent/10 p-5">
+                  <p className="text-3xl font-semibold">{stats.activeUsers}</p>
+                  <p className="mt-2 text-sm">Active accounts</p>
+                </div>
+              </div>
+              <p className="mt-6 text-sm leading-relaxed text-foreground/60">
+                Every number represents a person. Keep support timely, content thoughtful, and the
+                community welcoming.
+              </p>
+            </section>
+          </div>
+        </>
+      )}
     </div>
   );
 }

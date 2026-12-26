@@ -1,12 +1,6 @@
 // src/modules/blog/dto/create-blog-category.dto.ts
 
-import {
-  IsString,
-  IsNotEmpty,
-  IsOptional,
-  MinLength,
-  MaxLength,
-} from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class CreateBlogCategoryDto {
   @IsString()

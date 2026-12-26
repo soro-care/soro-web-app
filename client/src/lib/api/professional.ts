@@ -3,8 +3,8 @@
 // Professional API functions
 // ============================================
 
-import { apiClient } from './client';
 import type { Booking } from './bookings';
+import { apiClient } from './client';
 
 export interface ProfessionalStats {
   totalBookings: number;
@@ -13,8 +13,8 @@ export interface ProfessionalStats {
   pendingRequests: number;
   totalClients: number;
   weeklyBookings: number;
-  monthlyRevenue: number;
-  averageRating: number;
+  monthlyRevenue: number | null;
+  averageRating: number | null;
 }
 
 export interface TimeSlot {
@@ -40,7 +40,7 @@ export const professionalAPI = {
   // Availability
   getMyAvailability: async (): Promise<DayAvailability[]> => {
     const response = await apiClient.get('/availability');
-    return response.data;
+    return response.data.data;
   },
 
   initializeAvailability: async (): Promise<void> => {
@@ -49,22 +49,26 @@ export const professionalAPI = {
 
   updateDayAvailability: async (
     dayId: string,
-    data: Partial<DayAvailability>
+    data: Partial<DayAvailability>,
   ): Promise<DayAvailability> => {
     const response = await apiClient.put(`/availability/${dayId}`, data);
-    return response.data;
+    return response.data.data;
   },
 
   bulkUpdateAvailability: async (
-    updates: Array<{ dayId: string; data: Partial<DayAvailability> }>
+    availabilities: Array<{
+      day: string;
+      slots: Array<{ startTime: string; endTime: string }>;
+      available: boolean;
+    }>,
   ): Promise<void> => {
-    await apiClient.put('/availability/bulk/update', { updates });
+    await apiClient.put('/availability/bulk/update', { availabilities });
   },
 
   // Bookings
   getMyBookings: async (): Promise<Booking[]> => {
-    const response = await apiClient.get('/bookings');
-    return response.data;
+    const response = await apiClient.get('/bookings', { params: { limit: 100 } });
+    return response.data.data;
   },
 
   confirmBooking: async (bookingId: string): Promise<void> => {

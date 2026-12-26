@@ -1,4 +1,4 @@
-import { IsOptional, IsArray, IsString } from 'class-validator';
+import { IsArray, IsOptional, IsString } from 'class-validator';
 
 export class MarkMultipleAsReadDto {
   @IsOptional()

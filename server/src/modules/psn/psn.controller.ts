@@ -1,46 +1,58 @@
+import { GetApplicationsQueryDto } from './dto/get-applications-query.dto';
 // src/modules/psn/psn.controller.ts
 
 import {
-  Controller,
-  Post,
-  Get,
-  Put,
-  Delete,
   Body,
-  Param,
-  Query,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { PSNService } from './psn.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { AdminGuard } from '../auth/guards/admin.guard';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
-  CreatePSNApplicationDto,
-  ReviewApplicationDto,
-  CreateModuleDto,
-  UpdateModuleDto,
-  SubmitAssessmentDto,
-  MarkVideoWatchedDto,
-  GetProgressQueryDto,
-  PaymentVerificationDto,
-} from './dto';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
   ApiBearerAuth,
-  ApiQuery,
-  ApiParam,
   ApiBody,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  CreateModuleDto,
+  CreatePSNApplicationDto,
+  GetProgressQueryDto,
+  MarkVideoWatchedDto,
+  PaymentVerificationDto,
+  ReviewApplicationDto,
+  SubmitAssessmentDto,
+  UpdateModuleDto,
+} from './dto';
+import { PSNService } from './psn.service';
 
 @ApiTags('PSN - Peer Support Network')
 @Controller('psn')
 export class PSNController {
   constructor(private psnService: PSNService) {}
+
+  @Get('status')
+  @ApiOperation({ summary: 'Get PSN programme application availability' })
+  applicationStatus() {
+    return {
+      applicationsOpen: this.psnService.applicationsOpen(),
+      message: this.psnService.applicationsOpen()
+        ? 'Applications are open.'
+        : 'Applications are currently closed. Check back for the next cohort.',
+    };
+  }
 
   @Post('apply')
   @UseGuards(JwtAuthGuard)
@@ -216,7 +228,7 @@ export class PSNController {
   }
 
   @Get('applications')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiOperation({
     summary: 'Get all applications',
     description: 'Retrieve all PSN applications (Admin only)',
@@ -264,12 +276,15 @@ export class PSNController {
     status: 403,
     description: 'Forbidden - Admin access required',
   })
-  async getAllApplications(@CurrentUser('id') adminId: string, @Query() query: any) {
+  async getAllApplications(
+    @CurrentUser('id') adminId: string,
+    @Query() query: GetApplicationsQueryDto,
+  ) {
     return this.psnService.getAllApplications(adminId, query);
   }
 
   @Put('applications/:applicationId/review')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiOperation({
     summary: 'Review application',
     description: 'Review and update PSN application status (Admin only)',
@@ -339,7 +354,7 @@ export class PSNController {
   }
 
   @Post('modules')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create module',
@@ -491,7 +506,7 @@ export class PSNController {
   }
 
   @Put('modules/:moduleId')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiOperation({
     summary: 'Update module',
     description: 'Update an existing PSN module (Admin only)',
@@ -542,7 +557,7 @@ export class PSNController {
   }
 
   @Delete('modules/:moduleId')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Delete module',
@@ -851,7 +866,7 @@ export class PSNController {
   }
 
   @Get('analytics/fellows')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiOperation({
     summary: 'Get fellows progress',
     description: 'Retrieve progress analytics for all fellows (Admin only)',
@@ -895,7 +910,7 @@ export class PSNController {
   }
 
   @Get('analytics/modules')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiOperation({
     summary: 'Get module analytics',
     description: 'Retrieve analytics for all modules (Admin only)',

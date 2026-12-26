@@ -10,3 +10,8 @@ prisma/dev.db
 
 # OS
 .DS_Store
+
+*.tsbuildinfo
+!.env.example
+!.env.production.example
+coverage/

@@ -1,7 +1,5 @@
-// ============================================
-// 📁 FILE: src/types/auth.ts
-// TypeScript types for authentication
-// ============================================
+export type UserRole = 'USER' | 'PROFESSIONAL' | 'ADMIN' | 'SUPERADMIN';
+export type UserStatus = 'Active' | 'Inactive' | 'Suspended';
 
 export interface User {
   id: string;
@@ -12,10 +10,13 @@ export interface User {
   username: string;
   avatar?: string;
   mobile?: string;
-  role: 'USER' | 'PROFESSIONAL' | 'ADMIN' | 'SUPERADMIN';
-  status: 'Active' | 'Inactive' | 'Suspended';
+  role: UserRole;
+  status: UserStatus;
   verifyEmail: boolean;
   isPeerCounselor: boolean;
+  counselorId?: string;
+  specialization?: string;
+  bio?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -23,15 +24,12 @@ export interface User {
 export interface RegisterData {
   name: string;
   email: string;
-  username: string;
   password: string;
-  confirmPassword?: string;
 }
 
 export interface LoginData {
   email: string;
   password: string;
-  rememberMe?: boolean;
 }
 
 export interface OTPVerifyData {
@@ -43,16 +41,32 @@ export interface AuthResponse {
   user: User;
   accessToken: string;
   refreshToken: string;
-  message?: string;
 }
 
 export interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  isHydrated: boolean;
+  error: string | null;
   login: (data: LoginData) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   verifyOTP: (data: OTPVerifyData) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
+  clearError: () => void;
+  hydrateUser: () => Promise<void>;
+}
+
+/** Returns the default dashboard path for each role */
+export function getRoleDashboard(role: UserRole): string {
+  switch (role) {
+    case 'ADMIN':
+    case 'SUPERADMIN':
+      return '/dashboard';
+    case 'PROFESSIONAL':
+      return '/professional/overview';
+    default:
+      return '/home';
+  }
 }

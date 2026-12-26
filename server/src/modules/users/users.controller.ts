@@ -1,36 +1,38 @@
+import type { AuthUser } from '../../common/auth.types';
+import { ForbiddenException } from '@nestjs/common';
 // src/modules/users/users.controller.ts
 
 import {
-  Controller,
-  Get,
-  Put,
-  Post,
   Body,
+  Controller,
+  FileTypeValidator,
+  Get,
+  MaxFileSizeValidator,
   Param,
+  ParseFilePipe,
+  Post,
+  Put,
   Query,
+  UploadedFile,
   UseGuards,
   UseInterceptors,
-  UploadedFile,
-  ParseFilePipe,
-  MaxFileSizeValidator,
-  FileTypeValidator,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { UsersService } from './users.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { AdminGuard } from '../auth/guards/admin.guard';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { UpdateUserDto, UpdateUsernameDto, GetUsersQueryDto, ContactFormDto } from './dto';
 import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
   ApiBearerAuth,
-  ApiQuery,
-  ApiParam,
   ApiBody,
   ApiConsumes,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AdminGuard } from '../auth/guards/admin.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ContactFormDto, GetUsersQueryDto, UpdateUserDto, UpdateUsernameDto } from './dto';
+import { UsersService } from './users.service';
 
 @ApiTags('Users')
 @Controller('users')
@@ -87,7 +89,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Get user by ID',
-    description: 'Retrieve public profile of a specific user',
+    description: 'Retrieve your own account or an account managed by an administrator',
   })
   @ApiBearerAuth('JWT-auth')
   @ApiParam({
@@ -115,7 +117,9 @@ export class UsersController {
     status: 404,
     description: 'User not found',
   })
-  async getUserById(@Param('id') id: string) {
+  async getUserById(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    if (actor.id !== id && !['ADMIN', 'SUPERADMIN'].includes(actor.role))
+      throw new ForbiddenException('You can only access your own account details');
     return this.usersService.getUserById(id);
   }
 

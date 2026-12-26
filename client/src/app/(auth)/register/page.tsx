@@ -1,72 +1,69 @@
-// ============================================
-// 📁 FILE: src/app/(auth)/register/page.tsx
-// Registration page with email/username/password
-// ============================================
-
 'use client';
 
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { registerSchema, type RegisterInput } from '@/lib/validations/auth';
-import { useAuthStore } from '@/lib/stores/authStore';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/new-input';
-import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
 import { PasswordStrength } from '@/components/shared/PasswordStrength';
-import { Eye, EyeOff, Loader2, Check } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/new-input';
+import { useAuthStore } from '@/lib/stores/authStore';
+import { registerSchema, type RegisterInput } from '@/lib/validations/auth';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const { register: registerUser, isLoading } = useAuthStore();
+  const { register: registerUser, isLoading, error, clearError } = useAuthStore();
   const router = useRouter();
 
   const {
     register,
     handleSubmit,
     formState: { errors },
-    watch,
+    control,
     setValue,
   } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
-    defaultValues: {
-      agreeToTerms: false,
-    },
+    defaultValues: { agreeToTerms: false },
   });
 
-  const password = watch('password');
-  const agreeToTerms = watch('agreeToTerms');
+  const password = useWatch({ control, name: 'password', defaultValue: '' });
+  const agreeToTerms = useWatch({ control, name: 'agreeToTerms' });
 
   const onSubmit = async (data: RegisterInput) => {
+    clearError();
     try {
-      await registerUser(data);
-      // Redirect to OTP verification with email
+      // Strip confirmPassword & agreeToTerms before sending to API
+      await registerUser({ name: data.name, email: data.email, password: data.password });
       router.push(`/verify-otp?email=${encodeURIComponent(data.email)}`);
-    } catch (error) {
-      console.error('Registration error:', error);
+    } catch {
+      // Error already handled in store
     }
   };
 
   return (
-    <div>
+    <div className="w-full max-w-md mx-auto">
       <div className="mb-8">
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white">
+        <h2 className="text-3xl sm:text-4xl font-bold font-serif italic text-foreground">
           Create your account
         </h2>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+        <p className="mt-2 text-sm sm:text-base text-gray-600 dark:text-gray-400">
           Already have an account?{' '}
-          <Link
-            href="/login"
-            className="font-medium text-purple-600 hover:text-purple-500 dark:text-purple-400"
-          >
+          <Link href="/login" className="font-medium text-primary hover:text-primary/80 underline">
             Sign in
           </Link>
         </p>
       </div>
+
+      {error && (
+        <div className="mb-6 p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300">
+          {error}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {/* Full Name */}
@@ -81,11 +78,7 @@ export default function RegisterPage() {
             {...register('name')}
             disabled={isLoading}
           />
-          {errors.name && (
-            <p className="text-sm text-red-600 dark:text-red-400">
-              {errors.name.message}
-            </p>
-          )}
+          {errors.name && <p className="text-sm text-red-600">{errors.name.message}</p>}
         </div>
 
         {/* Email */}
@@ -100,33 +93,7 @@ export default function RegisterPage() {
             {...register('email')}
             disabled={isLoading}
           />
-          {errors.email && (
-            <p className="text-sm text-red-600 dark:text-red-400">
-              {errors.email.message}
-            </p>
-          )}
-        </div>
-
-        {/* Username */}
-        <div className="space-y-2">
-          <Label htmlFor="username">Username</Label>
-          <Input
-            id="username"
-            type="text"
-            autoComplete="username"
-            placeholder="johndoe"
-            className={errors.username ? 'border-red-500' : ''}
-            {...register('username')}
-            disabled={isLoading}
-          />
-          {errors.username && (
-            <p className="text-sm text-red-600 dark:text-red-400">
-              {errors.username.message}
-            </p>
-          )}
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            3-30 characters, letters, numbers, hyphens, underscores only
-          </p>
+          {errors.email && <p className="text-sm text-red-600">{errors.email.message}</p>}
         </div>
 
         {/* Password */}
@@ -138,28 +105,21 @@ export default function RegisterPage() {
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
               placeholder="Create a strong password"
-              className={errors.password ? 'border-red-500 pr-10' : 'pr-10'}
+              className={`pr-10 ${errors.password ? 'border-red-500' : ''}`}
               {...register('password')}
               disabled={isLoading}
             />
             <button
               type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-              tabIndex={-1}
+              onClick={() => setShowPassword((v) => !v)}
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
             >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
-              )}
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          {errors.password && (
-            <p className="text-sm text-red-600 dark:text-red-400">
-              {errors.password.message}
-            </p>
-          )}
+          {errors.password && <p className="text-sm text-red-600">{errors.password.message}</p>}
           <PasswordStrength password={password || ''} />
         </div>
 
@@ -172,31 +132,28 @@ export default function RegisterPage() {
               type={showConfirmPassword ? 'text' : 'password'}
               autoComplete="new-password"
               placeholder="Re-enter your password"
-              className={errors.confirmPassword ? 'border-red-500 pr-10' : 'pr-10'}
+              className={`pr-10 ${errors.confirmPassword ? 'border-red-500' : ''}`}
               {...register('confirmPassword')}
               disabled={isLoading}
             />
             <button
               type="button"
-              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-              tabIndex={-1}
+              onClick={() => setShowConfirmPassword((v) => !v)}
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              aria-label={
+                showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'
+              }
+              aria-pressed={showConfirmPassword}
             >
-              {showConfirmPassword ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
-              )}
+              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
           {errors.confirmPassword && (
-            <p className="text-sm text-red-600 dark:text-red-400">
-              {errors.confirmPassword.message}
-            </p>
+            <p className="text-sm text-red-600">{errors.confirmPassword.message}</p>
           )}
         </div>
 
-        {/* Terms & Privacy */}
+        {/* Terms */}
         <div className="space-y-3">
           <div className="flex items-start space-x-3">
             <Checkbox
@@ -208,56 +165,47 @@ export default function RegisterPage() {
             />
             <label
               htmlFor="agreeToTerms"
-              className="text-sm leading-relaxed peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+              className="text-sm leading-relaxed cursor-pointer text-gray-700 dark:text-gray-300"
             >
               I agree to the{' '}
-              <Link href="/terms" className="font-medium text-purple-600 hover:text-purple-500 dark:text-purple-400" target="_blank">
+              <Link
+                href="/terms"
+                className="font-medium text-primary hover:underline"
+                target="_blank"
+              >
                 Terms of Service
               </Link>{' '}
               and{' '}
-              <Link href="/privacy" className="font-medium text-purple-600 hover:text-purple-500 dark:text-purple-400" target="_blank">
+              <Link
+                href="/privacy"
+                className="font-medium text-primary hover:underline"
+                target="_blank"
+              >
                 Privacy Policy
               </Link>
             </label>
           </div>
           {errors.agreeToTerms && (
-            <p className="text-sm text-red-600 dark:text-red-400">
-              {errors.agreeToTerms.message}
-            </p>
+            <p className="text-sm text-red-600">{errors.agreeToTerms.message}</p>
           )}
         </div>
 
-        {/* Submit Button */}
         <Button
           type="submit"
-          className="w-full bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white py-6 text-base font-medium rounded-xl shadow-lg shadow-purple-500/30"
+          className="w-full bg-primary hover:bg-primary/90 text-primary-foreground py-6 text-base font-medium rounded-xl disabled:opacity-70"
           disabled={isLoading || !agreeToTerms}
         >
           {isLoading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Creating account...
+              Creating account…
             </>
           ) : (
             'Create account'
           )}
         </Button>
 
-        {/* HIPAA Notice */}
-        <div className="mt-6 p-4 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
-          <div className="flex items-start gap-3">
-            <Check className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-green-800 dark:text-green-200">
-                HIPAA Compliant & Secure
-              </p>
-              <p className="text-xs text-green-700 dark:text-green-300 leading-relaxed">
-                Your personal health information is encrypted and protected according to 
-                healthcare privacy regulations. We never share your data without consent.
-              </p>
-            </div>
-          </div>
-        </div>
+
       </form>
     </div>
   );

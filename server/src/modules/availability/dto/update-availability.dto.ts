@@ -1,10 +1,5 @@
-import {
-  IsOptional,
-  IsBoolean,
-  IsArray,
-  ValidateNested,
-} from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsOptional, ValidateNested } from 'class-validator';
 import { TimeSlotDto } from './create-availability.dto';
 
 export class UpdateAvailabilityDto {

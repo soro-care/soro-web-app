@@ -3,15 +3,11 @@
 // Profile API functions
 // ============================================
 
+import type { EmergencyContactFormData, ProfileFormData } from '@/types';
 import { apiClient } from './client';
 
 // Re-export types from main types file
-export type { 
-  User, 
-  EmergencyContact, 
-  ProfileFormData, 
-  EmergencyContactFormData 
-} from '@/types';
+export type { EmergencyContact, EmergencyContactFormData, ProfileFormData, User } from '@/types';
 
 export const profileAPI = {
   // Get profile
@@ -21,7 +17,7 @@ export const profileAPI = {
   },
 
   // Update profile
-  updateProfile: async (data: any) => {
+  updateProfile: async (data: Partial<ProfileFormData>) => {
     const response = await apiClient.put('/profile', data);
     return response.data;
   },
@@ -42,7 +38,7 @@ export const profileAPI = {
     return response.data;
   },
 
-  addEmergencyContact: async (data: any) => {
+  addEmergencyContact: async (data: EmergencyContactFormData) => {
     const response = await apiClient.post('/profile/emergency-contacts', data);
     return response.data;
   },

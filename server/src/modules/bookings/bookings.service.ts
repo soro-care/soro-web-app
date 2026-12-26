@@ -1,22 +1,24 @@
+import { bookingDate, reserveSlot } from '../../common/scheduling';
 // src/modules/bookings/bookings.service.ts
 
 import {
-  Injectable,
-  NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Injectable,
+  NotFoundException,
 } from '@nestjs/common';
+import { Booking, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
-import { MeetingGeneratorService } from './utils/meeting-generator.service';
-import {
-  CreateBookingDto,
-  UpdateBookingStatusDto,
-  RescheduleBookingDto,
-  GetBookingsQueryDto,
-} from './dto';
-import { BookingStatus } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  ConfirmRescheduleDto,
+  CreateBookingDto,
+  GetBookingsQueryDto,
+  RescheduleBookingDto,
+  UpdateBookingStatusDto,
+} from './dto';
+import { MeetingGeneratorService } from './utils/meeting-generator.service';
 
 @Injectable()
 export class BookingsService {
@@ -41,12 +43,13 @@ export class BookingsService {
         name: true,
         email: true,
         role: true,
+        status: true,
         isPeerCounselor: true,
         counselorId: true,
       },
     });
 
-    if (!professional || professional.role !== 'PROFESSIONAL') {
+    if (!professional || professional.role !== 'PROFESSIONAL' || professional.status !== 'Active') {
       throw new NotFoundException('Professional not found');
     }
 
@@ -62,54 +65,51 @@ export class BookingsService {
       },
     });
 
-    // 3. Check for conflicting bookings
-    const bookingDate = new Date(dto.date);
-    const existingBooking = await this.prisma.booking.findFirst({
-      where: {
-        counselorPseudonymousId: professional.pseudonymousId,
-        date: bookingDate,
-        startTime: dto.startTime,
-        endTime: dto.endTime,
-        status: {
-          in: ['Pending', 'Confirmed', 'Rescheduled'],
-        },
-      },
-    });
-
-    if (existingBooking) {
-      throw new BadRequestException('This time slot is already booked');
-    }
+    if (!user) throw new NotFoundException('User not found');
+    if (professional.id === userId) throw new BadRequestException('Cannot book yourself');
+    const date = bookingDate(dto.date);
 
     // 4. Create booking
-    const booking = await this.prisma.booking.create({
-      data: {
-        userPseudonymousId: user.pseudonymousId,
-        counselorPseudonymousId: professional.pseudonymousId,
-        date: bookingDate,
-        startTime: dto.startTime,
-        endTime: dto.endTime,
-        modality: dto.modality,
-        concern: dto.concern,
-        notes: dto.notes,
-        status: 'Pending',
-      },
-      include: {
-        user: {
-          select: {
-            name: true,
-            email: true,
-            userId: true,
+    const booking = await this.prisma.$transaction(async (tx) => {
+      await reserveSlot(
+        tx,
+        professional.id,
+        professional.pseudonymousId,
+        user.pseudonymousId,
+        date,
+        dto.startTime,
+        dto.endTime,
+      );
+      return tx.booking.create({
+        data: {
+          userPseudonymousId: user.pseudonymousId,
+          counselorPseudonymousId: professional.pseudonymousId,
+          date,
+          startTime: dto.startTime,
+          endTime: dto.endTime,
+          modality: dto.modality,
+          concern: dto.concern,
+          notes: dto.notes,
+          status: 'Pending',
+        },
+        include: {
+          user: {
+            select: {
+              name: true,
+              email: true,
+              userId: true,
+            },
+          },
+          professional: {
+            select: {
+              name: true,
+              email: true,
+              isPeerCounselor: true,
+              counselorId: true,
+            },
           },
         },
-        professional: {
-          select: {
-            name: true,
-            email: true,
-            isPeerCounselor: true,
-            counselorId: true,
-          },
-        },
-      },
+      });
     });
 
     // 5. Create notification
@@ -179,7 +179,7 @@ export class BookingsService {
     }
 
     // Verify professional owns this booking
-    if (booking.professional.pseudonymousId !== booking.counselorPseudonymousId) {
+    if (booking.professional.id !== professionalId) {
       throw new ForbiddenException('Not authorized to confirm this booking');
     }
 
@@ -188,12 +188,11 @@ export class BookingsService {
     }
 
     // Generate meeting link
-    const duration = this.meetingGenerator.calculateDuration(booking.startTime, booking.endTime);
     const meetingRoom = this.meetingGenerator.generateSimpleMeetingRoom();
 
     // Update booking
     const updatedBooking = await this.prisma.booking.update({
-      where: { id: bookingId },
+      where: { id: bookingId, status: booking.status },
       data: {
         status: 'Confirmed',
         meetingLink: meetingRoom.join_url,
@@ -285,7 +284,7 @@ export class BookingsService {
 
     // Update booking
     const updatedBooking = await this.prisma.booking.update({
-      where: { id: bookingId },
+      where: { id: bookingId, status: booking.status },
       data: {
         status: 'Cancelled',
         cancellationReason: dto?.cancellationReason,
@@ -335,10 +334,12 @@ export class BookingsService {
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
+        user: { select: { email: true } },
         professional: {
           select: {
             id: true,
             pseudonymousId: true,
+            email: true,
           },
         },
       },
@@ -357,10 +358,19 @@ export class BookingsService {
     }
 
     const updatedBooking = await this.prisma.booking.update({
-      where: { id: bookingId },
+      where: { id: bookingId, status: booking.status },
       data: { status: 'Completed' },
     });
 
+    await Promise.all(
+      [booking.user.email, booking.professional.email].map((email) =>
+        this.emailService.sendEmail(
+          email,
+          'Soro session completed',
+          '<p>Your session has been marked complete. You can review your appointments in Soro.</p>',
+        ),
+      ),
+    );
     return {
       message: 'Booking completed successfully',
       data: updatedBooking,
@@ -406,34 +416,29 @@ export class BookingsService {
       throw new BadRequestException(`Cannot reschedule booking with status ${booking.status}`);
     }
 
-    // Check for conflicts
-    const newDate = new Date(dto.newDate);
-    const conflict = await this.prisma.booking.findFirst({
-      where: {
-        counselorPseudonymousId: booking.counselorPseudonymousId,
-        date: newDate,
-        startTime: dto.newStartTime,
-        endTime: dto.newEndTime,
-        status: {
-          in: ['Pending', 'Confirmed', 'Rescheduled'],
-        },
-      },
-    });
-
-    if (conflict) {
-      throw new BadRequestException('New time slot is already booked');
-    }
-
+    const newDate = bookingDate(dto.newDate);
     // Update booking
-    const updatedBooking = await this.prisma.booking.update({
-      where: { id: bookingId },
-      data: {
-        date: newDate,
-        startTime: dto.newStartTime,
-        endTime: dto.newEndTime,
-        status: 'Rescheduled',
-        cancellationReason: dto.reason || 'Rescheduled to new time',
-      },
+    const updatedBooking = await this.prisma.$transaction(async (tx) => {
+      await reserveSlot(
+        tx,
+        professionalId,
+        booking.counselorPseudonymousId,
+        booking.userPseudonymousId,
+        newDate,
+        dto.newStartTime,
+        dto.newEndTime,
+        bookingId,
+      );
+      return tx.booking.update({
+        where: { id: bookingId, status: booking.status },
+        data: {
+          date: newDate,
+          startTime: dto.newStartTime,
+          endTime: dto.newEndTime,
+          status: 'Rescheduled',
+          cancellationReason: dto.reason || 'Rescheduled to new time',
+        },
+      });
     });
 
     // Create notification
@@ -447,6 +452,15 @@ export class BookingsService {
       },
     });
 
+    await Promise.all(
+      [booking.user.email, booking.professional.email].map((email) =>
+        this.emailService.sendEmail(
+          email,
+          'Your Soro session has been rescheduled',
+          '<p>Your appointment time has changed. Sign in to Soro to view the updated date and time.</p>',
+        ),
+      ),
+    );
     return {
       message: 'Booking rescheduled successfully',
       data: updatedBooking,
@@ -457,13 +471,78 @@ export class BookingsService {
   // GET BOOKINGS
   // ============================================
 
+  async confirmReschedule(userId: string, bookingId: string, dto: ConfirmRescheduleDto) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        user: { select: { id: true, email: true } },
+        professional: { select: { id: true, email: true } },
+      },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.user.id !== userId)
+      throw new ForbiddenException('Only the client can respond to this time change');
+    if (booking.status !== 'Rescheduled')
+      throw new BadRequestException('This appointment has no pending time change');
+
+    const meeting = dto.accept ? this.meetingGenerator.generateSimpleMeetingRoom() : undefined;
+    const status = dto.accept ? 'Confirmed' : 'Cancelled';
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.accept) {
+        await reserveSlot(
+          tx,
+          booking.professional.id,
+          booking.counselorPseudonymousId,
+          booking.userPseudonymousId,
+          booking.date,
+          booking.startTime,
+          booking.endTime,
+          booking.id,
+        );
+      }
+      const result = await tx.booking.update({
+        where: { id: booking.id, status: 'Rescheduled' },
+        data: {
+          status,
+          meetingLink: meeting?.join_url ?? null,
+          meetingPassword: meeting?.password ?? null,
+          cancellationReason: dto.accept
+            ? null
+            : dto.rejectionReason?.trim() || 'Client declined the proposed time',
+        },
+      });
+      await tx.notification.createMany({
+        data: [booking.user.id, booking.professional.id].map((recipient) => ({
+          recipient,
+          sender: userId,
+          booking: booking.id,
+          type: dto.accept ? 'BookingConfirmed' : 'BookingCancelled',
+          message: dto.accept
+            ? 'The proposed appointment time has been accepted'
+            : 'The proposed appointment time was declined. The appointment is cancelled',
+        })),
+      });
+      return result;
+    });
+    await Promise.all(
+      [booking.user.email, booking.professional.email].map((email) =>
+        this.emailService.sendEmail(
+          email,
+          dto.accept ? 'SORO appointment time accepted' : 'SORO appointment time declined',
+          '<p>The client has responded to the proposed appointment time. Sign in to SORO to view its status.</p>',
+        ),
+      ),
+    );
+    return { message: 'Time change response saved', bookingStatus: status, data: updated };
+  }
+
   async getBookings(userId: string, userRole: string, query: GetBookingsQueryDto) {
     const { status, page = 1, limit = 10, dateFrom, dateTo, professionalId } = query;
 
     const skip = (page - 1) * limit;
 
     // Build where clause
-    const where: any = {};
+    const where: Prisma.BookingWhereInput = {};
 
     // Filter by user role
     if (userRole === 'PROFESSIONAL') {
@@ -471,15 +550,18 @@ export class BookingsService {
         where: { id: userId },
         select: { pseudonymousId: true },
       });
+      if (!professional) throw new NotFoundException('Professional not found');
       where.counselorPseudonymousId = professional.pseudonymousId;
     } else {
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: { pseudonymousId: true },
       });
+      if (!user) throw new NotFoundException('User not found');
       where.userPseudonymousId = user.pseudonymousId;
     }
 
+    if (professionalId) where.professional = { id: professionalId };
     if (status) {
       where.status = status;
     }
@@ -585,8 +667,8 @@ export class BookingsService {
     professionalName: string,
     userName: string,
     userId: string,
-    counselorId: string,
-    booking: any,
+    counselorId: string | null,
+    booking: Booking,
     isPeer: boolean,
   ) {
     const clientDisplay = isPeer ? `Client (ID: ${userId})` : userName;
@@ -612,12 +694,34 @@ export class BookingsService {
     await this.emailService.sendEmail(professionalEmail, 'New Booking Request - Soro', html);
   }
 
-  private async sendBookingConfirmationEmails(booking: any, meetingRoom: any) {
-    // Implementation similar to your old code
-    // Send to both user and professional
+  private async sendBookingConfirmationEmails(
+    booking: { user: { email: string }; professional: { email: string } },
+    meetingRoom: { join_url: string },
+  ) {
+    await Promise.all(
+      [booking.user.email, booking.professional.email].map((email) =>
+        this.emailService.sendEmail(
+          email,
+          'Soro session confirmed',
+          `<p>Your session is confirmed. Sign in to Soro to review the time and join your session.</p>`,
+        ),
+      ),
+    );
+    void meetingRoom;
   }
 
-  private async sendBookingCancellationEmails(booking: any, reason?: string) {
-    // Implementation similar to your old code
+  private async sendBookingCancellationEmails(
+    booking: { user: { email: string }; professional: { email: string } },
+    _reason?: string,
+  ) {
+    await Promise.all(
+      [booking.user.email, booking.professional.email].map((email) =>
+        this.emailService.sendEmail(
+          email,
+          'Soro session cancelled',
+          '<p>Your session has been cancelled. Sign in to Soro to view details or request a new time.</p>',
+        ),
+      ),
+    );
   }
 }

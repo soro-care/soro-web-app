@@ -1,10 +1,11 @@
+import { Prisma } from '@prisma/client';
 // src/modules/notifications/notifications.service.ts
 
-import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
-import { NotificationsGateway } from './gateways/notifications.gateway';
-import { CreateNotificationDto, GetNotificationsQueryDto } from './dto';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { NotificationType } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CreateNotificationDto, GetNotificationsQueryDto } from './dto';
+import { NotificationsGateway } from './gateways/notifications.gateway';
 
 @Injectable()
 export class NotificationsService {
@@ -76,7 +77,7 @@ export class NotificationsService {
     const skip = (page - 1) * limit;
 
     // Build where clause
-    const where: any = {
+    const where: Prisma.NotificationWhereInput = {
       recipient: userId,
     };
 

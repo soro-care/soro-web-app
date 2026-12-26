@@ -1,5 +1,5 @@
-import { IsOptional, IsBoolean, IsNumber } from 'class-validator';
-import { Type, Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsInt, IsNumber, IsOptional, Max, Min } from 'class-validator';
 
 export class GetNotificationsQueryDto {
   @IsOptional()
@@ -10,10 +10,15 @@ export class GetNotificationsQueryDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @IsInt()
+  @Min(1)
+  @Max(100)
   limit?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @IsInt()
+  @Min(1)
   page?: number;
 }

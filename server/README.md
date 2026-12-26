@@ -1,498 +1,123 @@
-# 🏥 SORO Backend - Mental Health Platform API
+# Soro backend
 
-**Production-ready NestJS backend for SORO, a comprehensive mental health support platform with booking, PSN training, anonymous stories, and crisis detection.**
+NestJS 11, strict TypeScript, Prisma 7 and PostgreSQL. Changes are saved in this local `server` directory; the matching frontend changes are in `../client`. No deployment is performed by building or starting the app.
 
-[![NestJS](https://img.shields.io/badge/NestJS-E0234E?style=flat&logo=nestjs&logoColor=white)](https://nestjs.com/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=flat&logo=prisma&logoColor=white)](https://www.prisma.io/)
+## Start locally
 
----
+Use Node 22.12 or later (the repository pins Node 22 through `.nvmrc`). Keep your existing `.env`; use `.env.example` only when setting up a new environment.
 
-## 🚀 Quick Start (5 minutes)
-
-```bash
-# 1. Clone and install
-git clone https://github.com/soro-care/soro-web-app.git
-cd soro-web-app/server
-npm install
-
-# 2. Setup environment
-cp .env.example .env
-# Edit .env with your database URL and secrets
-
-# 3. Setup database
-npx prisma generate
-npx prisma db push
-
-# 4. Start server
-npm run start:dev
-
-# ✅ API Running: http://localhost:5001/api
-# 📚 Docs: http://localhost:5001/api/docs
-```
-
----
-
-## 📋 Prerequisites
-
-- **Node.js** 20+ ([Download](https://nodejs.org))
-- **PostgreSQL** database (or [Neon.tech](https://neon.tech) free tier)
-- **npm** or **yarn**
-
----
-
-## 🔧 Environment Setup
-
-Create `.env` file:
-
-```bash
-# Database
-DATABASE_URL="postgresql://user:password@host:5432/soro_db?sslmode=require"
-
-# JWT Secrets (generate with: openssl rand -base64 32)
-JWT_SECRET="your-super-secret-jwt-key-min-32-characters"
-JWT_REFRESH_SECRET="your-refresh-secret-min-32-characters"
-
-# Email Service (Resend)
-RESEND_API_KEY="re_your_resend_api_key"
-FROM_EMAIL="noreply@soro.care"
-
-# Image Upload (Cloudinary)
-CLOUDINARY_CLOUD_NAME="your_cloud_name"
-CLOUDINARY_API_KEY="your_api_key"
-CLOUDINARY_API_SECRET="your_api_secret"
-
-# App Config
-NODE_ENV="development"
-PORT=5001
-FRONTEND_URL="http://localhost:5173"
-ALLOWED_ORIGINS="http://localhost:5173,http://localhost:3000"
-```
-
-### Generate Secrets
-
-```bash
-# Generate JWT secrets
-openssl rand -base64 32
-openssl rand -base64 32
-```
-
----
-
-## 📁 Project Structure
-
-```
-server/
-├── prisma/
-│   └── schema.prisma          # Database schema
-├── src/
-│   ├── modules/
-│   │   ├── auth/              # Authentication & Authorization
-│   │   ├── users/             # User management
-│   │   ├── bookings/          # Counseling bookings
-│   │   ├── availability/      # Professional schedules
-│   │   ├── notifications/     # Real-time notifications
-│   │   ├── blog/              # Blog CMS
-│   │   ├── echo/              # Anonymous stories + crisis detection
-│   │   ├── survey/            # Mental health assessments
-│   │   ├── psn/               # Peer Support Network training
-│   │   └── admin/             # Admin dashboard
-│   ├── prisma/
-│   │   ├── prisma.service.ts  # Prisma client
-│   │   └── prisma.module.ts
-│   ├── app.module.ts          # Root module
-│   └── main.ts                # Application entry point
-├── .env                       # Environment variables (create this)
-├── .env.example               # Environment template
-├── package.json
-└── tsconfig.json
-```
-
----
-
-## 🗄️ Database Setup
-
-### Option 1: Neon.tech (Recommended - Free)
-
-1. Create account at [neon.tech](https://neon.tech)
-2. Create new project
-3. Copy connection string
-4. Add to `.env` as `DATABASE_URL`
-
-### Option 2: Local PostgreSQL
-
-```bash
-# Install PostgreSQL
-# macOS: brew install postgresql
-# Ubuntu: sudo apt-get install postgresql
-
-# Create database
-createdb soro_db
-
-# Update .env
-DATABASE_URL="postgresql://user:password@localhost:5432/soro_db"
-```
-
-### Run Migrations
-
-```bash
-# Generate Prisma Client
-npx prisma generate
-
-# Push schema to database
-npx prisma db push
-
-# (Optional) Seed database
-npx prisma db seed
-```
-
----
-
-## 🏃 Running the Application
-
-### Development Mode (Hot Reload)
-
-```bash
-npm run start:dev
-```
-
-**Output:**
-```
-✅ SORO Backend is running!
-🚀 Server: http://localhost:5001/api
-📚 API Docs: http://localhost:5001/api/docs
-🏥 Health: http://localhost:5001/api/health
-🌍 Environment: development
-```
-
-### Production Mode
-
-```bash
+```sh
+cd server
+nvm use
+npm ci
+npm run prisma:generate
+npm run prisma:deploy
 npm run build
 npm run start:prod
 ```
 
-### Debug Mode
+For development, use `npm run start:dev` after generation and migration. The default port is 5001. The build emits `dist/main.js`; production builds deliberately disable TypeScript incremental output so cleaning `dist` cannot leave an incomplete executable.
 
-```bash
-npm run start:debug
+- Liveness: `GET /api/health`
+- Database readiness: `GET /api/health/ready` (503 when the database cannot be queried)
+- API documentation: `/api/docs`
+
+Start the client in a second terminal. `client/.env.local` now points to `http://127.0.0.1:5001/api`. Backend CORS permits the configured local frontend origins. `NEXT_PUBLIC_API_URL` is embedded during the frontend build: set it to the deployed API before making a deployment build. The client uses Webpack for its production build; `npm run build:turbo` remains available where Turbopack's worker sockets are permitted.
+
+## Configuration
+
+Required: `DATABASE_URL`, distinct `JWT_SECRET` and `JWT_REFRESH_SECRET` values of at least 32 characters. Generate cryptographic keys with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+
+`ENCRYPTION_KEY` must encode 32 bytes (64 hex characters or base64). Back it up securely: replacing this key makes existing reflections, assessment answers, support messages and counselor notes unreadable. These features fail explicitly when the key is missing. This is server-side encryption at rest, not end-to-end encryption. Existing legacy survey summary fields and booking concerns retain their original storage format.
+
+- `DB_POOL_MAX=5`, `DB_CONNECT_TIMEOUT_MS=10000`: bounded per-process PostgreSQL pool.
+- `ALLOWED_ORIGINS`: comma-separated exact frontend origins; required in production. Do not use `*` with credentials. If Next.js selects another port because its default is occupied, add the exact browser origin (for example `http://localhost:3004`) and restart the backend. `localhost` and `127.0.0.1` are separate origins.
+- `RESEND_API_KEY`, `EMAIL_FROM` (or `FROM_EMAIL`): registration/reset emails require configured delivery. A Resend-verified sender domain is required. `EMAIL_DELIVERY_MODE=disabled` is restricted to non-production tests/development.
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: avatar upload storage. Missing configuration returns a service-unavailable error.
+- `MEETING_BASE_URL`: defaults to Jitsi. The app generates an unpredictable room URL; it does not create a Zoom/Google Meet meeting or configure a provider password. Hosts manage meeting access in the provider. A private managed meeting integration remains a future project.
+
+Never put secrets into a `NEXT_PUBLIC_` variable or commit `.env` files. Production deploys must provide their own environment configuration; do not deploy the local API URL.
+
+## API connections
+
+All routes below use `/api`. JWT guards enforce ownership/roles on the server.
+
+| Feature                      | Routes                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Authentication               | `/auth/register`, `/auth/verify-otp`, `/auth/login`, `/auth/me`, `/auth/refresh-token`, reset/change/logout routes |
+| Assessment                   | `/survey/submit`, `/survey/my-survey`, `/survey/update`, `/survey/status`                                          |
+| Profile                      | `/profile`, `/profile/avatar`, `/profile/emergency-contacts`                                                       |
+| Booking                      | `/bookings`, confirmation/cancellation/completion/rescheduling routes, `/availability`                             |
+| Counselor dashboard          | `/professional/stats`                                                                                              |
+| Confidential counselor notes | `/professional/bookings/:id/notes`                                                                                 |
+| Mood check-ins               | `/moods`, `/moods/:id`                                                                                             |
+| SafeSpace journal            | `/safespace/capabilities`, `/safespace/sessions`, `/safespace/sessions/:id/messages`                               |
+| Support                      | public `/users/contact`, admin `/admin/support` and `/admin/support/:id`                                           |
+| Administration               | `/admin/users`, `/admin/bookings`, `/admin/dashboard/stats`, `/admin/analytics/system`, `/admin/moderation/queue`  |
+| Content and training         | `/blog`, `/echo`, `/psn`, `/notifications`                                                                         |
+
+Assessment `answers` preserve all twelve frontend responses and validate nested fields. Medication/substance use is not interpreted as a diagnosis. SafeSpace currently supports persistent reflections, not AI replies; `aiEnabled` is false. Support inbox messages are stored and can be resolved by administrators; sending a reply remains a separate staff action.
+
+Public blog/Echo reads hide unpublished/flagged content. Admin responses exclude passwords and refresh/reset credentials. Access, refresh and password-reset tokens have distinct purposes. Registration stores password hashes and OTP digests rather than plaintext credentials. Existing sessions may need to sign in again after this auth update.
+
+Bookings use PostgreSQL transaction advisory locks and overlap checks for both counselor and client. Availability is recurring by weekday, while reservations use an actual date. Current booking times are Africa/Lagos (UTC+01:00), not the browser's timezone. Multi-timezone scheduling requires an explicit timezone model before expanding beyond this convention.
+
+## Database migrations
+
+The existing migration history is preserved. New additive migrations create mood/support storage and booking indexes, encrypted counselor notes, and an optional encrypted assessment-answer field. They do not remove existing application data. Use `prisma migrate deploy` for reviewed deployment migrations; do not use `db push` against shared environments.
+
+Run migrations once as a deployment step, not simultaneously in every web replica. `scripts/deploy.sh` explicitly runs checks and migrations before a requested Fly deployment. It requires Fly CLI authentication and a `DATABASE_URL` targeting the intended deployment database.
+
+The Dockerfile has a non-root Node 22 runtime and readiness check. Its optional `migrate` build target contains the CLI for migration jobs; the final runtime uses pruned dependencies. Building an image never uses your real database credentials. Docker daemon/image deployment validation is separate from local Node startup verification.
+
+## Verification
+
+```sh
+npm run check
+npm run format:check
 ```
 
----
+`check` runs ESLint, strict TypeScript, unit tests and the production build. Integration tests require a dedicated local PostgreSQL database whose name ends in `_test`; they refuse remote URLs to protect your application data.
 
-## 📚 API Documentation (Swagger)
-
-**Access Swagger UI:** http://localhost:5001/api/docs
-
-### Testing APIs with Swagger
-
-#### 1. **Register a User**
-
-- Navigate to `Authentication` → `POST /auth/register`
-- Click **"Try it out"**
-- Fill in the request body:
-
-```json
-{
-  "name": "John Doe",
-  "email": "john@example.com",
-  "username": "johndoe",
-  "password": "SecurePass123!"
-}
+```sh
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/soro_test npm run prisma:deploy
+TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/soro_test npm run test:e2e -- --runInBand
 ```
 
-- Click **"Execute"**
-- Check response (201 Created)
+Tests create isolated fixtures and mock email delivery only; authorization, validation, Prisma, transactions and PostgreSQL persistence are real. Tests cover concurrent double bookings, ownership, OTP/reset purposes, profiles, complete assessment answers, PSN reflections, Echo visibility, encrypted mood/journal/counselor notes and support access.
 
-#### 2. **Verify OTP**
+## Cost-conscious scaling
 
-- Go to `POST /auth/verify-otp`
-- Use the OTP sent to your email (or check logs in development)
-- Click **"Execute"**
+Keep this modular NestJS application and PostgreSQL for the current stage. No new Redis, queue, AI or microservice subscription is needed to run it.
 
-#### 3. **Login**
+1. **Now:** keep migrations in version control, preserve the encryption key, enable database backups with a tested restore, monitor readiness and actual application errors, and use bounded paginated queries. Limit pool size across all replicas to fit the database connection allowance. See [Prisma connection management](https://docs.prisma.io/docs/orm/prisma-client/setup-and-configuration/databases-connections).
+2. **As traffic grows:** measure slow SQL and add indexes based on query plans; move email retries, media work and certificate generation into a durable background queue. Add a transaction outbox so database commits and delivery retries are reliable. Current notification emails are best-effort; there is no delivery queue yet.
+3. **Before multiple API replicas:** use shared rate-limit storage and a Socket.IO adapter so connections/events coordinate across replicas. The current in-memory throttle and socket registry are per process. See [Nest rate limiting](https://docs.nestjs.com/security/rate-limiting). Use an appropriate pooled runtime DB URL and migration connection configuration for the database provider.
+4. **Before paid/clinical operations:** integrate and verify payment webhooks, secure meeting provisioning, operational audit/retention controls, and approved organizational policies. Do not treat a submitted payment reference as proof of payment. That old placeholder now returns an explicit unavailable response; it cannot grant a professional role.
 
-- Navigate to `POST /auth/login`
-- Fill credentials:
+Additional unfinished services are explicit: AI replies, payment/payout verification, downloadable certificates, follower relationships and configurable admin settings are not implemented. Training completion metadata is available, but is not a generated PDF credential. Automated tests do not verify Resend delivery, Cloudinary uploads, or a live third-party meeting.
 
-```json
-{
-  "email": "john@example.com",
-  "password": "SecurePass123!"
-}
+Dependency patches were applied without forcing a Prisma major downgrade. Remaining upstream advisories in Swagger/Prisma tooling are documented in `BACKEND-UPDATE.md`; re-run `npm audit` before deployment. Passing tests does not eliminate the need for operational monitoring and a release review.
+
+### Optional full browser integration
+
+The Playwright live test is opt-in and uses no API mocking. Run the compiled backend against your isolated `*_test` database with `NODE_ENV=test`, `EMAIL_DELIVERY_MODE=disabled`, valid test JWT/encryption keys and a matching frontend CORS origin. Never use the real development/production database for this fixture. Build/start the client pointing to that API. Then:
+
+```sh
+# In server/; retain these variables for cleanup
+export TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/soro_test
+export SORO_LIVE_TEST_FIXTURE=/tmp/soro-browser-fixture.json
+node test/browser-fixture.cjs
+# In client/, with the same SORO_LIVE_TEST_FIXTURE variable
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:3002 PLAYWRIGHT_CHANNEL=chrome npm run test:e2e -- backend.integration.spec.ts
+# Back in server/
+node test/browser-fixture.cjs cleanup
 ```
 
-- Copy the `accessToken` from response
+The normal frontend suite skips this test when the fixture variable is absent.
 
-#### 4. **Authorize Swagger**
+See [workspace update and service setup](./WORKSPACE-SETUP.md) for the admin/professional redesign, roles, blog, contact, email and optional AI configuration.
 
-- Click **🔓 Authorize** button (top right)
-- Paste: `Bearer YOUR_ACCESS_TOKEN`
-- Click **"Authorize"** then **"Close"**
+See [October 7 UI and email update](./UI-AND-EMAIL-UPDATE.md) for the latest visual changes, Cloudinary uploads, starter Drops and confirmed email configuration issue.
 
-#### 5. **Test Protected Endpoints**
-
-Now you can test any protected endpoint:
-
-- `GET /auth/me` - Get your profile
-- `POST /bookings` - Create a booking
-- `GET /notifications` - Get notifications
-- etc.
-
-### Export Collection
-
-- Download OpenAPI JSON: http://localhost:5001/api/docs-json
-- Import into Postman or Insomnia
-
----
-
-## 🧪 Testing
-
-```bash
-# Unit tests
-npm run test
-
-# E2E tests
-npm run test:e2e
-
-# Test coverage
-npm run test:cov
-
-# Watch mode
-npm run test:watch
-```
-
----
-
-## 🔑 Key Features
-
-| Feature | Endpoint | Description |
-|---------|----------|-------------|
-| **Auth** | `/api/auth/*` | JWT authentication, OTP verification, password reset |
-| **Bookings** | `/api/bookings/*` | Create/manage counseling sessions |
-| **Availability** | `/api/availability/*` | Professional scheduling |
-| **Notifications** | `/api/notifications/*` | Real-time WebSocket + HTTP notifications |
-| **Blog** | `/api/blog/*` | Full CMS with categories & comments |
-| **Echo** | `/api/echo/*` | Anonymous stories with AI crisis detection |
-| **Survey** | `/api/survey/*` | Mental health assessments |
-| **PSN** | `/api/psn/*` | Peer Support Network training portal |
-| **Admin** | `/api/admin/*` | Dashboard, analytics, user management |
-
----
-
-## 🛠️ Common Commands
-
-```bash
-# Development
-npm run start:dev          # Start with hot reload
-npm run build              # Build for production
-npm run start:prod         # Run production build
-
-# Database
-npx prisma generate        # Generate Prisma Client
-npx prisma db push         # Push schema changes
-npx prisma studio          # Open Prisma Studio GUI
-npx prisma migrate dev     # Create migration
-
-# Code Quality
-npm run lint               # Run ESLint
-npm run format             # Format with Prettier
-npm run test               # Run tests
-
-# Utilities
-npm run start:debug        # Start in debug mode
-```
-
----
-
-## 🐛 Troubleshooting
-
-### Database Connection Failed
-
-```bash
-# Check DATABASE_URL format
-DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require"
-
-# Test connection
-npx prisma db pull
-```
-
-### Port Already in Use
-
-```bash
-# Kill process on port 5001
-lsof -ti:5001 | xargs kill -9
-
-# Or change port in .env
-PORT=3000
-```
-
-### Prisma Client Not Generated
-
-```bash
-# Clean and regenerate
-rm -rf node_modules/.prisma
-npx prisma generate
-npm run build
-```
-
-### Module Not Found Errors
-
-```bash
-# Clean install
-rm -rf node_modules package-lock.json
-npm install
-```
-
----
-
-## 🚢 Deployment
-
-### Deploy to Fly.io
-
-```bash
-# Install flyctl
-curl -L https://fly.io/install.sh | sh
-
-# Login
-flyctl auth login
-
-# Deploy
-flyctl deploy
-```
-
-See [DEPLOYMENT.md](./docs/DEPLOYMENT.md) for detailed instructions.
-
----
-
-## 📊 API Endpoints Overview
-
-### Authentication (10 endpoints)
-- Register, Login, Logout
-- OTP verification
-- Password reset flow
-- JWT token refresh
-
-### Bookings (7 endpoints)
-- Create, Confirm, Cancel
-- Reschedule sessions
-- View booking history
-
-### Availability (8 endpoints)
-- Set professional schedules
-- Check slot availability
-- Bulk updates
-
-### Notifications (5 endpoints + WebSocket)
-- Real-time notifications
-- Mark as read
-- Push notifications
-
-### Blog (15 endpoints)
-- Posts, Categories, Comments
-- Search and filter
-- Admin moderation
-
-### Echo (12 endpoints)
-- Anonymous story sharing
-- Crisis detection
-- Likes, comments, shares
-- Content moderation
-
-### Survey (7 endpoints)
-- Submit assessments
-- Get recommendations
-- Admin analytics
-
-### PSN (14 endpoints)
-- Application management
-- Module training
-- Progress tracking
-- Certificates
-
-### Admin (10 endpoints)
-- Dashboard analytics
-- User management
-- System monitoring
-
-**Total: 88+ documented endpoints**
-
----
-
-## 🔐 Security Features
-
-- ✅ JWT authentication with refresh tokens
-- ✅ Password hashing (bcrypt)
-- ✅ CORS protection
-- ✅ Helmet.js security headers
-- ✅ Input validation (class-validator)
-- ✅ SQL injection protection (Prisma)
-- ✅ XSS protection
-- ✅ Rate limiting ready
-- ✅ HIPAA compliance considerations
-
----
-
-## 📦 Tech Stack
-
-- **Framework:** NestJS 10
-- **Language:** TypeScript 5
-- **Database:** PostgreSQL (Prisma ORM)
-- **Authentication:** JWT + Passport
-- **Validation:** class-validator, class-transformer
-- **Email:** Resend
-- **Storage:** Cloudinary
-- **Real-time:** Socket.io
-- **Documentation:** Swagger/OpenAPI
-- **Testing:** Jest
-
----
-
-## 🤝 Contributing
-
-```bash
-# Fork and clone
-git clone https://github.com/YOUR_USERNAME/soro-web-app.git
-
-# Create feature branch
-git checkout -b feature/amazing-feature
-
-# Commit changes
-git commit -m "Add amazing feature"
-
-# Push and create PR
-git push origin feature/amazing-feature
-```
-
----
-
-## 📝 License
-
-MIT License - see [LICENSE](LICENSE) file
-
----
-
-## 🆘 Support
-
-- **Documentation:** http://localhost:5001/api/docs
-- **Issues:** https://github.com/soro-care/soro-web-app/issues
-- **Email:** support@soro.care
-
----
-
-## ⭐ Quick Reference
-
-| Task | Command |
-|------|---------|
-| Start dev server | `npm run start:dev` |
-| View API docs | Open http://localhost:5001/api/docs |
-| Generate Prisma | `npx prisma generate` |
-| Update database | `npx prisma db push` |
-| Run tests | `npm test` |
-| Build for prod | `npm run build` |
-| Deploy | `flyctl deploy` |
-
----
-
-**Built with ❤️ by the SORO Team** | [Website](https://soro.care) | [GitHub](https://github.com/soro-care)
+See [experience setup and handoff](../docs/SORO-EXPERIENCE-SETUP.md) for the additive migration, Gmail, free Groq AI, privacy controls, community safeguards and current validation.

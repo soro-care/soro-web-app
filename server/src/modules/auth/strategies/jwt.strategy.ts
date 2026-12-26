@@ -1,57 +1,37 @@
-// src/modules/auth/strategies/jwt.strategy.ts
-
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { PassportStrategy } from '@nestjs/passport';
-import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
+import { PassportStrategy } from '@nestjs/passport';
+import type { Request } from 'express';
+import { ExtractJwt, Strategy } from 'passport-jwt';
+import type { AccessPayload, AuthUser } from '../../../common/auth.types';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { Request } from 'express';
-
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
-    private configService: ConfigService,
-    private prisma: PrismaService,
+    config: ConfigService,
+    private readonly prisma: PrismaService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
-        // Extract from cookie first
-        (request: Request) => {
-          return request?.cookies?.accessToken;
-        },
-        // Then try Authorization header
         ExtractJwt.fromAuthHeaderAsBearerToken(),
+        (request: Request) => {
+          const token: unknown = request.cookies?.accessToken;
+          return typeof token === 'string' ? token : null;
+        },
       ]),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>('JWT_SECRET'),
+      secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
+      algorithms: ['HS256'],
     });
   }
-
-  async validate(payload: any) {
-    // Verify user still exists and is active
+  async validate(payload: AccessPayload): Promise<AuthUser> {
+    if (typeof payload.userId !== 'string' || payload.purpose !== 'access')
+      throw new UnauthorizedException('Invalid access token');
     const user = await this.prisma.user.findUnique({
       where: { id: payload.userId },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        status: true,
-      },
+      select: { id: true, email: true, role: true, status: true },
     });
-
-    if (!user) {
-      throw new UnauthorizedException('User not found');
-    }
-
-    if (user.status !== 'Active') {
-      throw new UnauthorizedException('Account is not active');
-    }
-
-    // This will be attached to request.user
-    return {
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-    };
+    if (!user || user.status !== 'Active') throw new UnauthorizedException('Account is not active');
+    return { id: user.id, userId: user.id, email: user.email, role: user.role };
   }
 }

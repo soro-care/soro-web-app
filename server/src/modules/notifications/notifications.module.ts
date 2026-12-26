@@ -1,12 +1,12 @@
 // src/modules/notifications/notifications.module.ts
 
-import { Module, Global } from '@nestjs/common';
-import { NotificationsController } from './notifications.controller';
-import { NotificationsService } from './notifications.service';
-import { NotificationsGateway } from './gateways/notifications.gateway';
+import { Global, Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
-import { JwtModule } from '@nestjs/jwt';
+import { NotificationsGateway } from './gateways/notifications.gateway';
+import { NotificationsController } from './notifications.controller';
+import { NotificationsService } from './notifications.service';
 
 @Global() // Make it global so other modules can inject it
 @Module({

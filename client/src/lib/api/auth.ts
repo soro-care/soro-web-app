@@ -1,73 +1,128 @@
-
-// ============================================
-// 📁 FILE: src/lib/api/auth.ts
-// API functions for authentication
-// ============================================
+/**
+ * Backend response shapes:
+ *  POST /auth/register          → { message, nextStep }
+ *  POST /auth/verify-otp        → { message, data: { id, name, email, username } }
+ *  POST /auth/login             → { message, data: { user, accessToken, refreshToken } }
+ *  POST /auth/forgot-password   → { message }
+ *  POST /auth/verify-reset-otp  → { message, tempToken }
+ *  POST /auth/reset-password    → { message }
+ *  GET  /auth/me                → { message, data: User }
+ */
 
 import { apiClient } from './client';
-import type { 
-  RegisterData, 
-  LoginData, 
-  OTPVerifyData,
-  AuthResponse,
-  User 
-} from '@/types/auth';
 
+// ─── Types ────────────────────────────────────────────────────────────────
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  username: string;
+  avatar?: string;
+  role: 'USER' | 'PROFESSIONAL' | 'ADMIN' | 'SUPERADMIN';
+  status: 'Active' | 'Inactive' | 'Suspended';
+  isPeerCounselor: boolean;
+  counselorId?: string;
+  specialization?: string;
+  bio?: string;
+  createdAt: string;
+}
+
+export interface LoginResult {
+  user: AuthUser;
+  accessToken: string;
+  refreshToken: string;
+}
+
+// ─── API Functions ────────────────────────────────────────────────────────
 export const authAPI = {
-  // Register new user
-  register: async (data: RegisterData): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/register', data);
-    return response.data;
+  register: async (data: {
+    name: string;
+    email: string;
+    password: string;
+  }): Promise<{ message: string; nextStep: string }> => {
+    const res = await apiClient.post('/auth/register', data);
+    return res.data;
   },
 
-  // Verify OTP
-  verifyOTP: async (data: OTPVerifyData): Promise<AuthResponse> => {
-    const response = await apiClient.post('/auth/verify-otp', data);
-    return response.data;
+  verifyOTP: async (data: {
+    email: string;
+    otp: string;
+  }): Promise<{
+    message: string;
+    data: { id: string; name: string; email: string; username: string };
+  }> => {
+    const res = await apiClient.post('/auth/verify-otp', data);
+    return res.data;
   },
 
-  // Resend OTP
   resendOTP: async (email: string): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/resend-otp', { email });
-    return response.data;
+    const res = await apiClient.post('/auth/resend-otp', { email });
+    return res.data;
   },
 
-  // Login
-  login: async (data: LoginData): Promise<AuthResponse> => {
-    const response = await apiClient.post('/auth/login', data);
-    return response.data;
+  login: async (data: {
+    email: string;
+    password: string;
+  }): Promise<{ message: string; data: LoginResult }> => {
+    const res = await apiClient.post('/auth/login', data);
+    return res.data;
   },
 
-  // Logout
   logout: async (): Promise<void> => {
     await apiClient.post('/auth/logout');
   },
 
-  // Get current user
-  getCurrentUser: async (): Promise<User> => {
-    const response = await apiClient.get('/auth/me');
-    return response.data;
+  getCurrentUser: async (): Promise<{ message: string; data: AuthUser }> => {
+    const res = await apiClient.get('/auth/me');
+    return res.data;
   },
 
-  // Forgot password
   forgotPassword: async (email: string): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/forgot-password', { email });
-    return response.data;
+    const res = await apiClient.post('/auth/forgot-password', { email });
+    return res.data;
   },
 
-  // Verify reset OTP
-  verifyResetOTP: async (email: string, otp: string): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/verify-reset-otp', { email, otp });
-    return response.data;
+  /**
+   * Step 1 of password reset — returns tempToken
+   */
+  verifyResetOTP: async (
+    email: string,
+    otp: string,
+  ): Promise<{ message: string; tempToken: string }> => {
+    const res = await apiClient.post('/auth/verify-reset-otp', { email, otp });
+    return res.data;
   },
 
-  // Reset password
-  resetPassword: async (email: string, otp: string, newPassword: string): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/reset-password', { 
-      email, 
-      otp, 
-      newPassword 
+  /**
+   * Step 2 of password reset — uses tempToken from verifyResetOTP
+   */
+  resetPassword: async (
+    tempToken: string,
+    newPassword: string,
+    confirmPassword: string,
+  ): Promise<{ message: string }> => {
+    const res = await apiClient.post('/auth/reset-password', {
+      tempToken,
+      newPassword,
+      confirmPassword,
     });
-    return response.data;
+    return res.data;
+  },
+
+  registerProfessional: async (data: {
+    name: string;
+    email: string;
+    password: string;
+    specialization?: string;
+    qualifications?: string[];
+    bio?: string;
+    yearsOfExperience?: number;
+    isPeerCounselor?: boolean;
+  }): Promise<{
+    message: string;
+    data: { id: string; name: string; email: string; role: string };
+  }> => {
+    const res = await apiClient.post('/auth/register-professional', data);
+    return res.data;
   },
 };

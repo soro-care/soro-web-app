@@ -1,23 +1,41 @@
-// ============================================
-// 📁 FILE: src/lib/api/echo.ts
-// Echo API functions
-// ============================================
-
 import { apiClient } from './client';
 
-export type EchoRoom = 
-  | 'pressure' 
-  | 'burnout' 
-  | 'not_enough' 
-  | 'silence' 
-  | 'rage' 
-  | 'exhaustion' 
-  | 'gratitude' 
-  | 'victory' 
-  | 'hope' 
+// Backend EchoRoom enum uses underscores: not_enough
+// Frontend routes use hyphens: not-enough
+// We normalise at the boundary.
+export type EchoRoom =
+  | 'pressure'
+  | 'burnout'
+  | 'not_enough'
+  | 'silence'
+  | 'rage'
+  | 'exhaustion'
+  | 'gratitude'
+  | 'victory'
+  | 'hope'
+  | 'resilience';
+
+// Hyphen form used in URLs
+export type EchoRoomSlug =
+  | 'pressure'
+  | 'burnout'
+  | 'not-enough'
+  | 'silence'
+  | 'rage'
+  | 'exhaustion'
+  | 'gratitude'
+  | 'victory'
+  | 'hope'
   | 'resilience';
 
 export type EchoSentiment = 'struggle' | 'positive' | 'neutral';
+
+export interface EchoCommentEntry {
+  content: string;
+  username: string;
+  commenterId: string;
+  createdAt: string;
+}
 
 export interface Echo {
   id: string;
@@ -31,98 +49,119 @@ export interface Echo {
   isArchived: boolean;
   reportCount: number;
   emotionTags: string[];
-  likes: string[]; // User IDs who liked
-  comments: EchoComment[];
+  // Parsed by the service — returned as arrays
+  likes: Array<{ ipAddress: string; likedAt: string }>;
+  comments: EchoCommentEntry[];
+  shareLogs: Array<{ platform: string; sharedAt: string }>;
+  // Computed counts also returned by service
+  likeCount: number;
+  commentCount: number;
   shareCount: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface EchoComment {
-  id: string;
-  content: string;
-  authorName: string;
-  createdAt: string;
+export interface EchoesResponse {
+  echoes: Echo[];
+  pagination: { total: number; page: number; limit: number; pages: number };
 }
 
-export interface RoomStats {
-  id: string;
-  roomId: string;
+export interface RoomStat {
+  roomId: EchoRoomSlug;
   totalStories: number;
   todaysStories: number;
-  lastUpdated: string;
-  trending: boolean;
-  averageWordCount: number;
   crisisCount: number;
+  trending: boolean;
+  lastUpdated: string;
+}
+
+export interface RoomStatsResponse {
+  rooms: RoomStat[];
+  totalStories: number;
+  todaysTotal: number;
+  trendingRooms: RoomStat[];
+}
+
+// Convert URL slug (not-enough) → DB enum (not_enough)
+export function slugToRoom(slug: string): EchoRoom {
+  return slug.replace(/-/g, '_') as EchoRoom;
 }
 
 export const echoAPI = {
-  // Share story
+  // POST /echo/share
   shareStory: async (data: {
     content: string;
     authorName: string;
-    room: EchoRoom;
-  }): Promise<Echo> => {
-    const response = await apiClient.post('/echo/share', data);
-    return response.data;
+    room: EchoRoomSlug;
+  }): Promise<{ message: string; echo: Echo; crisisDetected: boolean; resources?: unknown }> => {
+    // Backend accepts hyphen or underscore — both work
+    const res = await apiClient.post('/echo/share', data);
+    return res.data;
   },
 
-  // Get stories by room
-  getStoriesByRoom: async (room: EchoRoom, page = 1, limit = 20): Promise<Echo[]> => {
-    const response = await apiClient.get(`/echo/room/${room}`, {
-      params: { page, limit },
-    });
-    return response.data;
+  // GET /echo/room/:room  → { echoes, pagination }
+  getStoriesByRoom: async (
+    room: EchoRoomSlug,
+    params?: { page?: number; limit?: number; sentiment?: EchoSentiment },
+  ): Promise<EchoesResponse> => {
+    const res = await apiClient.get(`/echo/room/${room}`, { params });
+    return res.data;
   },
 
-  // Get story by ID
-  getStory: async (storyId: string): Promise<Echo> => {
-    const response = await apiClient.get(`/echo/story/${storyId}`);
-    return response.data;
+  // GET /echo/story/:id
+  getStory: async (id: string): Promise<Echo> => {
+    const res = await apiClient.get(`/echo/story/${id}`);
+    return res.data;
   },
 
-  // Search stories
-  searchStories: async (query: string): Promise<Echo[]> => {
-    const response = await apiClient.get('/echo/search', {
-      params: { q: query },
-    });
-    return response.data;
+  // GET /echo/search
+  searchStories: async (
+    q: string,
+    params?: { room?: EchoRoomSlug; page?: number },
+  ): Promise<EchoesResponse> => {
+    const res = await apiClient.get('/echo/search', { params: { search: q, ...params } });
+    return res.data;
   },
 
-  // Get related stories
-  getRelatedStories: async (roomId: string): Promise<Echo[]> => {
-    const response = await apiClient.get(`/echo/room/${roomId}/related`);
-    return response.data;
+  // GET /echo/stats  → { rooms, totalStories, todaysTotal, trendingRooms }
+  getRoomStats: async (): Promise<RoomStatsResponse> => {
+    const res = await apiClient.get('/echo/stats');
+    return res.data;
   },
 
-  // Get room statistics
-  getRoomStats: async (): Promise<RoomStats[]> => {
-    const response = await apiClient.get('/echo/stats');
-    return response.data;
+  // POST /echo/like
+  likeStory: async (storyId: string): Promise<{ liked: boolean; likeCount: number }> => {
+    const res = await apiClient.post('/echo/like', { storyId });
+    return res.data;
   },
 
-  // Like story
-  likeStory: async (storyId: string): Promise<void> => {
-    await apiClient.post('/echo/like', { storyId });
+  // POST /echo/comment
+  addComment: async (
+    storyId: string,
+    content: string,
+    username: string,
+  ): Promise<{ message: string; comment: EchoCommentEntry; commentCount: number }> => {
+    const res = await apiClient.post('/echo/comment', { storyId, content, username });
+    return res.data;
   },
 
-  // Add comment
-  addComment: async (storyId: string, content: string, authorName: string): Promise<void> => {
-    await apiClient.post('/echo/comment', { storyId, content, authorName });
+  // GET /echo/story/:id/comments
+  getComments: async (
+    storyId: string,
+  ): Promise<{ comments: EchoCommentEntry[]; total: number }> => {
+    const res = await apiClient.get(`/echo/story/${storyId}/comments`);
+    return res.data;
   },
 
-  // Get comments
-  getComments: async (storyId: string): Promise<EchoComment[]> => {
-    const response = await apiClient.get(`/echo/story/${storyId}/comments`);
-    return response.data;
+  // POST /echo/track-share
+  trackShare: async (
+    storyId: string,
+    platform: 'twitter' | 'facebook' | 'whatsapp' | 'copy',
+  ): Promise<void> => {
+    await apiClient.post('/echo/track-share', { storyId, platform });
   },
 
-  // Track share
-  trackShare: async (storyId: string): Promise<void> => {
-    await apiClient.post('/echo/track-share', { storyId });
-  },
-
-  // Report story
+  // POST /echo/report
   reportStory: async (storyId: string, reason: string): Promise<void> => {
     await apiClient.post('/echo/report', { storyId, reason });
   },

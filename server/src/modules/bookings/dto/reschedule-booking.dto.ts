@@ -1,6 +1,6 @@
 // src/modules/users/dto/update-user.dto.ts
 
-import { IsString, IsOptional, Matches, IsDateString } from 'class-validator';
+import { IsDateString, IsOptional, IsString, Matches } from 'class-validator';
 
 export class RescheduleBookingDto {
   @IsDateString()

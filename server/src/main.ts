@@ -1,49 +1,15 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import cookieParser from 'cookie-parser';
-import helmet from 'helmet';
+import { configureApp } from './common/configure-app';
 
 async function bootstrap() {
-  // Create Nest app with minimal logging in production
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn', 'log'],
   });
 
-  // -------------------
-  // Security middlewares
-  // -------------------
-  app.use(helmet());
-  app.use(cookieParser());
-
-  // -------------------
-  // CORS configuration
-  // -------------------
-  const defaultOrigins = ['http://localhost:5173'];
-  const envOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',')
-    : defaultOrigins;
-
-  app.enableCors({
-    origin: envOrigins,
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-anon-user-id', 'user-agent'],
-  });
-
-  // -------------------
-  // Global Prefix & Validation
-  // -------------------
-  app.setGlobalPrefix('api');
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      forbidNonWhitelisted: true,
-      transformOptions: { enableImplicitConversion: true },
-    }),
-  );
+  configureApp(app);
 
   // -------------------
   // Swagger API Documentation
@@ -95,22 +61,16 @@ async function bootstrap() {
   });
 
   // -------------------
-  // Health Check Endpoint
-  // -------------------
-  app.getHttpAdapter().get('/api/health', (req, res) => {
-    res.status(200).json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: process.env.NODE_ENV || 'development',
-    });
-  });
-
-  // -------------------
   // Start server
   // -------------------
   const port = process.env.PORT || 5001;
-  await app.listen(port, '0.0.0.0');
+  try {
+    await app.listen(port, '0.0.0.0');
+  } catch (error) {
+    // Release database connections and sockets when startup fails.
+    await app.close();
+    throw error;
+  }
 
   console.log(`
   ✅ SORO Backend is running!
@@ -121,4 +81,14 @@ async function bootstrap() {
   `);
 }
 
-void bootstrap();
+void bootstrap().catch((error: unknown) => {
+  const logger = new Logger('Bootstrap');
+  if (error instanceof Error && 'code' in error && error.code === 'EADDRINUSE') {
+    logger.error(
+      `Port ${process.env.PORT || 5001} is already in use. Stop the existing server before running npm run start:prod again.`,
+    );
+  } else {
+    logger.error('Server startup failed. Check the preceding error and configuration.');
+  }
+  process.exitCode = 1;
+});

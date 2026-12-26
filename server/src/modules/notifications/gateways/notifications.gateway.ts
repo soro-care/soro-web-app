@@ -1,166 +1,87 @@
-// src/modules/notifications/gateways/notifications.gateway.ts
-
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import {
-  WebSocketGateway,
-  WebSocketServer,
-  SubscribeMessage,
+  ConnectedSocket,
   OnGatewayConnection,
   OnGatewayDisconnect,
-  ConnectedSocket,
+  SubscribeMessage,
+  WebSocketGateway,
+  WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
-
+import type { AccessPayload } from '../../../common/auth.types';
+import { allowedOrigins } from '../../../config/environment';
+import { PrismaService } from '../../../prisma/prisma.service';
 @WebSocketGateway({
   cors: {
-    origin: ['http://localhost:5173', 'https://soro.care', 'https://www.soro.care'],
+    origin: (origin, callback) => callback(null, !origin || allowedOrigins().includes(origin)),
     credentials: true,
   },
   namespace: '/notifications',
 })
 export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisconnect {
-  @WebSocketServer()
-  server: Server;
-
-  private readonly logger = new Logger(NotificationsGateway.name);
-  private userSockets: Map<string, Set<string>> = new Map(); // userId -> Set of socket IDs
-
+  @WebSocketServer() server: Server;
+  private readonly userSockets = new Map<string, Set<string>>();
   constructor(
-    private jwtService: JwtService,
-    private configService: ConfigService,
+    private readonly jwt: JwtService,
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
   ) {}
-
-  // ============================================
-  // CONNECTION HANDLING
-  // ============================================
-
   async handleConnection(client: Socket) {
     try {
-      // Extract token from handshake
-      const token =
-        client.handshake.auth?.token || client.handshake.headers?.authorization?.split(' ')[1];
-
-      if (!token) {
-        this.logger.warn(`Client ${client.id} connection rejected: No token`);
-        client.disconnect();
-        return;
-      }
-
-      // Verify token
-      const decoded = this.jwtService.verify(token, {
-        secret: this.configService.get<string>('JWT_SECRET'),
+      const token: unknown =
+        client.handshake.auth?.token || client.handshake.headers.authorization?.split(' ')[1];
+      if (typeof token !== 'string') throw new Error();
+      const payload = this.jwt.verify<AccessPayload>(token, {
+        secret: this.config.getOrThrow<string>('JWT_SECRET'),
+        algorithms: ['HS256'],
       });
-
-      const userId = decoded.userId;
-
-      // Store socket for this user
-      if (!this.userSockets.has(userId)) {
-        this.userSockets.set(userId, new Set());
-      }
-      this.userSockets.get(userId).add(client.id);
-
-      // Join user-specific room
-      void client.join(`user:${userId}`);
-
-      // Store userId in socket data
-      client.data.userId = userId;
-
-      this.logger.log(
-        `Client ${client.id} connected for user ${userId}. Total connections: ${this.userSockets.get(userId).size}`,
-      );
-
-      // Send connection success
-      client.emit('connected', {
-        message: 'Connected to notifications',
-        userId,
+      if (typeof payload.userId !== 'string' || payload.purpose !== 'access') throw new Error();
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.userId },
+        select: { status: true },
       });
-    } catch (error) {
-      this.logger.error(`Connection error for ${client.id}:`, error.message);
-      client.disconnect();
+      if (user?.status !== 'Active') throw new Error();
+      const sockets = this.userSockets.get(payload.userId) || new Set<string>();
+      sockets.add(client.id);
+      this.userSockets.set(payload.userId, sockets);
+      client.data.userId = payload.userId;
+      await client.join(`user:${payload.userId}`);
+      client.emit('connected', { userId: payload.userId, message: 'Connected to notifications' });
+    } catch {
+      client.disconnect(true);
     }
   }
-
   handleDisconnect(client: Socket) {
-    const userId = client.data.userId;
-
-    if (userId && this.userSockets.has(userId)) {
-      this.userSockets.get(userId).delete(client.id);
-
-      if (this.userSockets.get(userId).size === 0) {
-        this.userSockets.delete(userId);
-      }
-
-      this.logger.log(`Client ${client.id} disconnected for user ${userId}`);
+    const userId: unknown = client.data.userId;
+    if (typeof userId !== 'string') return;
+    const sockets = this.userSockets.get(userId);
+    sockets?.delete(client.id);
+    if (!sockets?.size) this.userSockets.delete(userId);
+  }
+  @SubscribeMessage('subscribe') handleSubscribe(@ConnectedSocket() client: Socket) {
+    if (!client.data.userId) {
+      client.disconnect(true);
+      return;
     }
+    return { event: 'subscribed', data: { message: 'Successfully subscribed to notifications' } };
   }
-
-  // ============================================
-  // MESSAGE HANDLERS
-  // ============================================
-
-  @SubscribeMessage('subscribe')
-  handleSubscribe(@ConnectedSocket() client: Socket) {
-    const userId = client.data.userId;
-    this.logger.log(`User ${userId} subscribed to notifications`);
-    return {
-      event: 'subscribed',
-      data: { message: 'Successfully subscribed to notifications' },
-    };
+  @SubscribeMessage('ping') handlePing() {
+    return { event: 'pong', data: { timestamp: new Date().toISOString() } };
   }
-
-  @SubscribeMessage('ping')
-  handlePing() {
-    return {
-      event: 'pong',
-      data: { timestamp: new Date().toISOString() },
-    };
+  sendNotificationToUser(userId: string, notification: unknown) {
+    this.server?.to(`user:${userId}`).emit('notification', notification);
   }
-
-  // ============================================
-  // EMIT NOTIFICATION TO USER
-  // ============================================
-
-  sendNotificationToUser(userId: string, notification: any) {
-    const room = `user:${userId}`;
-
-    this.server.to(room).emit('notification', notification);
-
-    this.logger.log(`Notification sent to user ${userId}`);
+  sendNotificationToMultipleUsers(userIds: string[], notification: unknown) {
+    userIds.forEach((id) => this.sendNotificationToUser(id, notification));
   }
-
-  // ============================================
-  // BROADCAST TO MULTIPLE USERS
-  // ============================================
-
-  sendNotificationToMultipleUsers(userIds: string[], notification: any) {
-    userIds.forEach((userId) => {
-      this.sendNotificationToUser(userId, notification);
-    });
+  isUserOnline(userId: string) {
+    return this.getUserConnectionsCount(userId) > 0;
   }
-
-  // ============================================
-  // CHECK IF USER IS ONLINE
-  // ============================================
-
-  isUserOnline(userId: string): boolean {
-    return this.userSockets.has(userId) && this.userSockets.get(userId).size > 0;
-  }
-
-  // ============================================
-  // GET ONLINE USERS COUNT
-  // ============================================
-
-  getOnlineUsersCount(): number {
+  getOnlineUsersCount() {
     return this.userSockets.size;
   }
-
-  // ============================================
-  // GET USER'S ACTIVE CONNECTIONS
-  // ============================================
-
-  getUserConnectionsCount(userId: string): number {
+  getUserConnectionsCount(userId: string) {
     return this.userSockets.get(userId)?.size || 0;
   }
 }

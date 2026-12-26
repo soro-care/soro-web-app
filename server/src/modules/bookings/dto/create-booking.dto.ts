@@ -1,14 +1,7 @@
 // src/modules/bookings/dto/create-booking.dto.ts
 
-import {
-  IsString,
-  IsNotEmpty,
-  IsDateString,
-  IsEnum,
-  IsOptional,
-  Matches,
-} from 'class-validator';
 import { BookingModality } from '@prisma/client';
+import { IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 
 export class CreateBookingDto {
   @IsString()

@@ -1,38 +1,40 @@
+import { PaginationDto } from '../../common/pagination.dto';
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 // src/modules/admin/admin.controller.ts
 
 import {
-  Controller,
-  Get,
-  Put,
-  Delete,
   Body,
-  Param,
-  Query,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Put,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { AdminService } from './admin.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { AdminGuard } from '../auth/guards/admin.guard';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
-  GetUsersQueryDto,
-  UpdateUserStatusDto,
-  UpdateUserRoleDto,
-  GetDashboardStatsDto,
-  GetBookingsQueryDto,
-  UpdateBookingStatusDto,
-} from './dto';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
   ApiBearerAuth,
-  ApiQuery,
-  ApiParam,
   ApiBody,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AdminGuard } from '../auth/guards/admin.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AdminService } from './admin.service';
+import {
+  GetBookingsQueryDto,
+  GetDashboardStatsDto,
+  GetUsersQueryDto,
+  UpdateBookingStatusDto,
+  UpdateUserRoleDto,
+  UpdateUserStatusDto,
+} from './dto';
 
 @ApiTags('Admin')
 @ApiBearerAuth('JWT-auth')
@@ -81,6 +83,7 @@ export class AdminController {
   }
 
   @Get('analytics/system')
+  @UseGuards(SuperAdminGuard)
   @ApiOperation({
     summary: 'Get system analytics',
     description: 'Detailed system performance and usage analytics',
@@ -96,6 +99,7 @@ export class AdminController {
   }
 
   @Get('moderation/queue')
+  @UseGuards(SuperAdminGuard)
   @ApiOperation({
     summary: 'Get content moderation queue',
     description: 'Retrieve all content pending moderation',
@@ -114,8 +118,8 @@ export class AdminController {
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin access required' })
-  async getContentModerationQueue(@CurrentUser('id') userId: string) {
-    return this.adminService.getContentModerationQueue(userId);
+  async getContentModerationQueue(@CurrentUser('id') userId: string, @Query() q: PaginationDto) {
+    return this.adminService.getContentModerationQueue(userId, q);
   }
 
   @Get('users')

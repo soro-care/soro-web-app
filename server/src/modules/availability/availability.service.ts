@@ -1,19 +1,22 @@
+import { validateFutureSlot } from '../../common/scheduling';
+import { Prisma } from '@prisma/client';
+import { bookingDate, parseSlots, weekdays } from '../../common/scheduling';
 // src/modules/availability/availability.service.ts
 
 import {
-  Injectable,
-  NotFoundException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
-  //   CreateAvailabilityDto,
-  UpdateAvailabilityDto,
   BulkUpdateAvailabilityDto,
   CheckSlotDto,
   GetAvailableSlotsDto,
+  //   CreateAvailabilityDto,
+  UpdateAvailabilityDto,
 } from './dto';
 import { AvailabilityHelpers } from './utils/availability.helpers';
 
@@ -62,7 +65,7 @@ export class AvailabilityService {
 
     // Create empty availability for all days
     const days = AvailabilityHelpers.getAllDays();
-    const availabilities = await Promise.all(
+    const availabilities = await this.prisma.$transaction(
       days.map((day) =>
         this.prisma.availability.create({
           data: {
@@ -128,7 +131,7 @@ export class AvailabilityService {
 
     // Validate slots if provided
     if (dto.slots) {
-      this.validateSlots(dto.slots as any);
+      this.validateSlots(dto.slots);
     }
 
     // Determine availability status
@@ -141,7 +144,9 @@ export class AvailabilityService {
     const updated = await this.prisma.availability.update({
       where: { id: dayId },
       data: {
-        slots: (dto.slots || availability.slots) as any,
+        slots: dto.slots
+          ? dto.slots.map((slot) => ({ startTime: slot.startTime, endTime: slot.endTime }))
+          : (availability.slots as Prisma.InputJsonValue),
         available: finalAvailable ?? availability.available,
         updatedAt: new Date(),
       },
@@ -173,39 +178,19 @@ export class AvailabilityService {
       this.validateSlots(avail.slots);
     });
 
-    // Update each day
-    const updates = await Promise.all(
-      dto.availabilities.map(async (avail) => {
-        // Find existing record for this day
-        const existing = await this.prisma.availability.findFirst({
-          where: {
+    const updates = await this.prisma.$transaction(
+      dto.availabilities.map((avail) =>
+        this.prisma.availability.upsert({
+          where: { professional_day: { professional: professionalId, day: avail.day } },
+          create: {
             professional: professionalId,
             day: avail.day,
+            slots: avail.slots.map((slot) => ({ ...slot })),
+            available: avail.available,
           },
-        });
-
-        if (existing) {
-          // Update existing
-          return this.prisma.availability.update({
-            where: { id: existing.id },
-            data: {
-              slots: avail.slots as any,
-              available: avail.available,
-              updatedAt: new Date(),
-            },
-          });
-        } else {
-          // Create new
-          return this.prisma.availability.create({
-            data: {
-              professional: professionalId,
-              day: avail.day,
-              slots: avail.slots as any,
-              available: avail.available,
-            },
-          });
-        }
-      }),
+          update: { slots: avail.slots.map((slot) => ({ ...slot })), available: avail.available },
+        }),
+      ),
     );
 
     return {
@@ -236,7 +221,7 @@ export class AvailabilityService {
     }
 
     // Check if slot exists
-    const slots = availability.slots as any[];
+    const slots = parseSlots(availability.slots);
     const slotExists = slots.some(
       (slot) => slot.startTime === dto.startTime && slot.endTime === dto.endTime,
     );
@@ -254,18 +239,18 @@ export class AvailabilityService {
       select: { pseudonymousId: true },
     });
 
-    // Check if slot is booked
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    if (!professional) throw new NotFoundException('Professional not found');
+    const date = bookingDate(dto.date);
+    validateFutureSlot(date, dto.startTime, dto.endTime);
+    if (weekdays[date.getUTCDay()] !== dto.day)
+      throw new BadRequestException('Day does not match the date');
 
     const isBooked = await this.prisma.booking.findFirst({
       where: {
         counselorPseudonymousId: professional.pseudonymousId,
-        date: {
-          gte: today,
-        },
-        startTime: dto.startTime,
-        endTime: dto.endTime,
+        date,
+        startTime: { lt: dto.endTime },
+        endTime: { gt: dto.startTime },
         status: {
           in: ['Pending', 'Confirmed', 'Rescheduled'],
         },
@@ -291,14 +276,20 @@ export class AvailabilityService {
 
   async getAllAvailableSlots(query: GetAvailableSlotsDto) {
     // Build where clause
-    const where: any = {
+    const where: Prisma.AvailabilityWhereInput = {
       available: true,
+      professionalUser: { role: 'PROFESSIONAL', status: 'Active' },
     };
 
     if (query.professionalId) {
       where.professional = query.professionalId;
     }
 
+    if (query.date) {
+      const day = weekdays[bookingDate(query.date).getUTCDay()];
+      if (query.day && query.day !== day) throw new BadRequestException('Day does not match date');
+      where.day = day;
+    }
     if (query.day) {
       where.day = query.day;
     }
@@ -343,7 +334,7 @@ export class AvailabilityService {
     const availableSlots = [];
 
     for (const avail of availabilities) {
-      const slots = avail.slots as any[];
+      const slots = parseSlots(avail.slots);
       const nextDate = query.date
         ? new Date(query.date)
         : AvailabilityHelpers.getNextDateForDay(avail.day);
@@ -354,11 +345,14 @@ export class AvailabilityService {
           (booking) =>
             booking.counselorPseudonymousId === avail.professionalUser.pseudonymousId &&
             AvailabilityHelpers.isSameDay(booking.date, nextDate) &&
-            booking.startTime === slot.startTime &&
-            booking.endTime === slot.endTime,
+            booking.startTime < slot.endTime &&
+            booking.endTime > slot.startTime,
         );
 
-        if (!isBooked) {
+        if (
+          !isBooked &&
+          new Date(`${nextDate.toISOString().slice(0, 10)}T${slot.startTime}:00+01:00`) > new Date()
+        ) {
           availableSlots.push({
             id: `${avail.professional}-${avail.day}-${slot.startTime}`,
             date: nextDate,

@@ -3,18 +3,19 @@
 // SafeSpace AI API functions
 // ============================================
 
+import type { CrisisResource } from '@/types';
 import { apiClient } from './client';
 
 // Re-export types from the main types file
-export type { ChatSession, Message, CrisisResource } from '@/types';
+export type { ChatSession, CrisisResource, Message } from '@/types';
 
 export interface SendMessageData {
   content: string;
 }
 
 export interface CrisisResourcesResponse {
-  resources: any[];
-  localResources?: any[];
+  resources: CrisisResource[];
+  localResources?: CrisisResource[];
 }
 
 export const safespaceAPI = {
@@ -38,10 +39,7 @@ export const safespaceAPI = {
 
   // Send message
   sendMessage: async (sessionId: string, content: string) => {
-    const response = await apiClient.post(
-      `/safespace/sessions/${sessionId}/messages`, 
-      { content }
-    );
+    const response = await apiClient.post(`/safespace/sessions/${sessionId}/messages`, { content });
     return response.data;
   },
 

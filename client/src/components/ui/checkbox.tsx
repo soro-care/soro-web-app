@@ -1,9 +1,9 @@
 'use client';
 
-import * as React from 'react';
+import { cn } from '@/lib/utils';
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox';
 import { Check } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import * as React from 'react';
 
 const Checkbox = React.forwardRef<
   React.ElementRef<typeof CheckboxPrimitive.Root>,
@@ -17,7 +17,7 @@ const Checkbox = React.forwardRef<
       'data-[state=checked]:bg-purple-600 data-[state=checked]:border-purple-600',
       'disabled:cursor-not-allowed disabled:opacity-50',
       'dark:border-gray-700 dark:data-[state=checked]:bg-purple-500 dark:data-[state=checked]:border-purple-500 dark:ring-offset-gray-950',
-      className
+      className,
     )}
     {...props}
   >

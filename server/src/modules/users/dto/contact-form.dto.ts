@@ -1,13 +1,10 @@
 // src/modules/users/dto/contact-form.dto.ts
-import {
-  IsString,
-  IsOptional,
-  IsEmail,
-  MinLength,
-  MaxLength,
-} from 'class-validator';
+import { IsIn, IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class ContactFormDto {
+  @IsOptional() @IsIn(['support', 'enquiry', 'partnership']) purpose?: string;
+  @IsOptional() @IsString() @MaxLength(150) organization?: string;
+
   @IsOptional()
   @IsString()
   @MinLength(2)

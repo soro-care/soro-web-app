@@ -1,41 +1,45 @@
+import { UnauthorizedException } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { AuthRequest } from '../../common/auth.types';
 // src/modules/auth/auth.controller.ts
 
 import {
-  Controller,
-  Post,
   Body,
+  Controller,
+  Get,
   HttpCode,
   HttpStatus,
-  UseGuards,
+  Post,
   Req,
-  Get,
   Res,
+  UseGuards,
 } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiCookieAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
 import {
-  RegisterDto,
-  VerifyOtpDto,
-  ResendOtpDto,
-  LoginDto,
-  ForgotPasswordDto,
-  VerifyResetOtpDto,
-  ResetPasswordDto,
   ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RegisterDto,
   RegisterProfessionalDto,
+  ResendOtpDto,
+  ResetPasswordDto,
+  VerifyOtpDto,
+  VerifyResetOtpDto,
 } from './dto';
 import { JwtAuthGuard } from './guards';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiBody,
-  ApiBearerAuth,
-  ApiCookieAuth,
-} from '@nestjs/swagger';
 
 @ApiTags('Authentication')
 @Controller('auth')
+@Throttle({ default: { ttl: 60000, limit: 10 } })
 export class AuthController {
   constructor(private authService: AuthService) {}
 
@@ -254,7 +258,7 @@ export class AuthController {
     const cookieOptions = {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'none' as const,
+      sameSite: process.env.NODE_ENV === 'production' ? ('none' as const) : ('lax' as const),
       maxAge: 7 * 24 * 60 * 60 * 1000,
     };
 
@@ -289,16 +293,13 @@ export class AuthController {
     status: 401,
     description: 'Unauthorized',
   })
-  async logout(@Req() req, @Res({ passthrough: true }) response: Response) {
-    await this.authService['prisma'].user.update({
-      where: { id: req.user.userId },
-      data: { refreshToken: null },
-    });
+  async logout(@Req() req: AuthRequest, @Res({ passthrough: true }) response: Response) {
+    await this.authService.logout(req.user.id);
 
     const cookieOptions = {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'none' as const,
+      sameSite: process.env.NODE_ENV === 'production' ? ('none' as const) : ('lax' as const),
     };
 
     response.clearCookie('accessToken', cookieOptions);
@@ -449,34 +450,8 @@ export class AuthController {
     status: 401,
     description: 'Unauthorized',
   })
-  async changePassword(@Req() req, @Body() dto: ChangePasswordDto) {
-    const user = await this.authService['prisma'].user.findUnique({
-      where: { id: req.user.userId },
-    });
-
-    if (!user) {
-      throw new Error('User not found');
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const bcrypt = require('bcryptjs');
-    const isValid = await bcrypt.compare(dto.currentPassword, user.password);
-
-    if (!isValid) {
-      throw new Error('Current password is incorrect');
-    }
-
-    const hashedPassword = await bcrypt.hash(dto.newPassword, 12);
-
-    await this.authService['prisma'].user.update({
-      where: { id: user.id },
-      data: { password: hashedPassword },
-    });
-
-    return {
-      message: 'Password updated successfully',
-      success: true,
-    };
+  async changePassword(@Req() req: AuthRequest, @Body() dto: ChangePasswordDto) {
+    return this.authService.changePassword(req.user.id, dto);
   }
 
   @Post('refresh-token')
@@ -498,11 +473,11 @@ export class AuthController {
     status: 401,
     description: 'Invalid or expired refresh token',
   })
-  async refreshToken(@Req() req, @Res({ passthrough: true }) response: Response) {
+  async refreshToken(@Req() req: AuthRequest, @Res({ passthrough: true }) response: Response) {
     const refreshToken = req.cookies?.refreshToken || req.headers?.authorization?.split(' ')[1];
 
     if (!refreshToken) {
-      throw new Error('Refresh token not provided');
+      throw new UnauthorizedException('Refresh token not provided');
     }
 
     const result = await this.authService.refreshToken(refreshToken);
@@ -510,7 +485,7 @@ export class AuthController {
     response.cookie('accessToken', result.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'none',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       maxAge: 15 * 60 * 1000,
     });
 
@@ -518,6 +493,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @Throttle({ default: { ttl: 60000, limit: 120 } })
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Get current user profile' })
   @ApiBearerAuth('JWT-auth')
@@ -556,28 +532,7 @@ export class AuthController {
     status: 404,
     description: 'User not found',
   })
-  async getProfile(@Req() req) {
-    const user = await this.authService['prisma'].user.findUnique({
-      where: { id: req.user.userId },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        username: true,
-        avatar: true,
-        role: true,
-        status: true,
-        isPeerCounselor: true,
-        counselorId: true,
-        specialization: true,
-        bio: true,
-        createdAt: true,
-      },
-    });
-
-    return {
-      message: 'Profile retrieved successfully',
-      data: user,
-    };
+  async getProfile(@Req() req: AuthRequest) {
+    return this.authService.getProfile(req.user.id);
   }
 }

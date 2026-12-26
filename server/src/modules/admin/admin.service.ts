@@ -1,19 +1,28 @@
+import { AccountDataService } from '../../common/account-data.service';
+import { EmailService } from '../email/email.service';
+import { ForbiddenException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { publicUser } from '../../common/public-user';
 // src/modules/admin/admin.service.ts
 
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
-  GetUsersQueryDto,
-  UpdateUserStatusDto,
-  UpdateUserRoleDto,
-  GetDashboardStatsDto,
   GetBookingsQueryDto,
+  GetDashboardStatsDto,
+  GetUsersQueryDto,
   UpdateBookingStatusDto,
+  UpdateUserRoleDto,
+  UpdateUserStatusDto,
 } from './dto';
 
 @Injectable()
 export class AdminService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly account: AccountDataService,
+    private readonly email: EmailService,
+  ) {}
 
   // ============================================
   // DASHBOARD OVERVIEW
@@ -22,7 +31,7 @@ export class AdminService {
   async getDashboardStats(adminId: string, query?: GetDashboardStatsDto) {
     const { startDate, endDate } = query || {};
 
-    const dateFilter: any = {};
+    const dateFilter: Prisma.DateTimeFilter = {};
     if (startDate) dateFilter.gte = new Date(startDate);
     if (endDate) dateFilter.lte = new Date(endDate);
 
@@ -84,16 +93,14 @@ export class AdminService {
       this.prisma.echo.count({ where: { crisisFlag: true } }),
       this.prisma.echo.count({
         where: {
-          OR: [{ moderated: false }, { reportCount: { gte: 1 } }],
+          isArchived: false,
+          OR: [{ moderated: false }, { reports: { some: { status: 'Pending' } } }],
         },
       }),
     ]);
 
     // Survey statistics
-    const [totalSurveys, surveysWithDiagnosis] = await Promise.all([
-      this.prisma.survey.count(),
-      this.prisma.survey.count({ where: { diagnosed: 'Yes' } }),
-    ]);
+    const totalSurveys = await this.prisma.survey.count();
 
     // Recent activity
     const recentUsers = await this.prisma.user.findMany({
@@ -166,7 +173,17 @@ export class AdminService {
       }),
     );
 
-    return {
+    const result = {
+      totalUsers,
+      activeUsers,
+      newUsersThisMonth,
+      totalProfessionals,
+      totalBookings,
+      completedBookings,
+      pendingBookings,
+      totalEchoStories: totalEchoes,
+      flaggedContent: flaggedEchoes,
+      totalRevenue: null,
       overview: {
         users: {
           total: totalUsers,
@@ -203,9 +220,8 @@ export class AdminService {
         },
         survey: {
           total: totalSurveys,
-          withDiagnosis: surveysWithDiagnosis,
-          diagnosisRate:
-            totalSurveys > 0 ? ((surveysWithDiagnosis / totalSurveys) * 100).toFixed(1) : 0,
+          withDiagnosis: null,
+          diagnosisRate: null,
         },
       },
       recentActivity: {
@@ -217,6 +233,13 @@ export class AdminService {
         bookingGrowth,
       },
     };
+    const actor = await this.prisma.user.findUnique({
+      where: { id: adminId },
+      select: { role: true },
+    });
+    if (actor?.role === 'SUPERADMIN') return result;
+    const { overview: _overview, recentActivity: _activity, trends: _trends, ...basic } = result;
+    return basic;
   }
 
   // ============================================
@@ -236,7 +259,7 @@ export class AdminService {
       endDate,
     } = query;
 
-    const where: any = {};
+    const where: Prisma.UserWhereInput = {};
 
     if (role) where.role = role;
     if (status) where.status = status;
@@ -289,6 +312,7 @@ export class AdminService {
 
     return {
       users,
+      total,
       pagination: {
         total,
         page,
@@ -302,7 +326,7 @@ export class AdminService {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
-        survey: true,
+        survey: { select: { id: true, createdAt: true } },
         bookingsAsUser: {
           take: 10,
           orderBy: { createdAt: 'desc' },
@@ -331,7 +355,15 @@ export class AdminService {
       throw new NotFoundException('User not found');
     }
 
-    return user;
+    await this.prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action: 'user.details.read',
+        resourceType: 'User',
+        resourceId: userId,
+      },
+    });
+    return publicUser(user);
   }
 
   async updateUserStatus(adminId: string, userId: string, dto: UpdateUserStatusDto) {
@@ -343,23 +375,41 @@ export class AdminService {
       throw new NotFoundException('User not found');
     }
 
+    const actor = await this.prisma.user.findUnique({
+      where: { id: adminId },
+      select: { role: true },
+    });
+    if (['ADMIN', 'SUPERADMIN'].includes(user.role) && actor?.role !== 'SUPERADMIN')
+      throw new ForbiddenException('Only a superadmin can manage administrators');
+
     // Prevent admin from suspending themselves
-    if (userId === adminId && dto.status === 'Suspended') {
+    if (userId === adminId && dto.status !== 'Active') {
       throw new BadRequestException('Cannot suspend your own account');
     }
 
     const updatedUser = await this.prisma.user.update({
       where: { id: userId },
-      data: { status: dto.status as any },
+      data: { status: dto.status },
     });
 
+    await this.email.sendEmail(
+      user.email,
+      'Your Soro account access has changed',
+      '<p>An administrator updated your account status. Sign in to Soro or contact support if this was unexpected.</p>',
+    );
     return {
       message: 'User status updated successfully',
-      user: updatedUser,
+      user: publicUser(updatedUser),
     };
   }
 
   async updateUserRole(adminId: string, userId: string, dto: UpdateUserRoleDto) {
+    const actor = await this.prisma.user.findUnique({
+      where: { id: adminId },
+      select: { role: true },
+    });
+    if (actor?.role !== 'SUPERADMIN')
+      throw new ForbiddenException('Only a superadmin can change roles');
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
@@ -375,12 +425,17 @@ export class AdminService {
 
     const updatedUser = await this.prisma.user.update({
       where: { id: userId },
-      data: { role: dto.role as any },
+      data: { role: dto.role },
     });
 
+    await this.email.sendEmail(
+      user.email,
+      'Your Soro account access has changed',
+      '<p>An administrator updated your account role. Sign in to Soro or contact support if this was unexpected.</p>',
+    );
     return {
       message: 'User role updated successfully',
-      user: updatedUser,
+      user: publicUser(updatedUser),
     };
   }
 
@@ -392,6 +447,13 @@ export class AdminService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
+
+    const actor = await this.prisma.user.findUnique({
+      where: { id: adminId },
+      select: { role: true },
+    });
+    if (['ADMIN', 'SUPERADMIN'].includes(user.role) && actor?.role !== 'SUPERADMIN')
+      throw new ForbiddenException('Only a superadmin can manage administrators');
 
     // Prevent admin from deleting themselves
     if (userId === adminId) {
@@ -405,7 +467,7 @@ export class AdminService {
           { userPseudonymousId: user.pseudonymousId },
           { counselorPseudonymousId: user.pseudonymousId },
         ],
-        status: { in: ['Pending', 'Confirmed'] },
+        status: { in: ['Pending', 'Confirmed', 'Rescheduled'] },
       },
     });
 
@@ -415,9 +477,7 @@ export class AdminService {
       );
     }
 
-    await this.prisma.user.delete({
-      where: { id: userId },
-    });
+    await this.account.remove(userId, adminId);
 
     return {
       message: 'User deleted successfully',
@@ -431,11 +491,11 @@ export class AdminService {
   async getAllBookings(adminId: string, query: GetBookingsQueryDto) {
     const { status, userId, professionalId, page = 1, limit = 20, startDate, endDate } = query;
 
-    const where: any = {};
+    const where: Prisma.BookingWhereInput = {};
 
     if (status) where.status = status;
-    if (userId) where.userPseudonymousId = userId;
-    if (professionalId) where.counselorPseudonymousId = professionalId;
+    if (userId) where.user = { id: userId };
+    if (professionalId) where.professional = { id: professionalId };
 
     if (startDate || endDate) {
       where.date = {};
@@ -476,6 +536,7 @@ export class AdminService {
 
     return {
       bookings,
+      total,
       pagination: {
         total,
         page,
@@ -488,22 +549,41 @@ export class AdminService {
   async updateBookingStatus(adminId: string, bookingId: string, dto: UpdateBookingStatusDto) {
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
+      include: { user: { select: { email: true } }, professional: { select: { email: true } } },
     });
 
     if (!booking) {
       throw new NotFoundException('Booking not found');
     }
 
+    const transitions: Record<string, string[]> = {
+      Pending: ['Cancelled'],
+      Confirmed: ['Completed', 'Cancelled'],
+      Rescheduled: ['Cancelled'],
+      Completed: [],
+      Cancelled: [],
+    };
+    if (!transitions[booking.status].includes(dto.status))
+      throw new BadRequestException('Use the professional booking workflow for this transition');
     const updatedBooking = await this.prisma.booking.update({
-      where: { id: bookingId },
+      where: { id: bookingId, status: booking.status },
       data: {
-        status: dto.status as any,
+        status: dto.status,
         ...(dto.cancellationReason && {
           cancellationReason: dto.cancellationReason,
         }),
       },
     });
 
+    await Promise.all(
+      [booking.user.email, booking.professional.email].map((to) =>
+        this.email.sendEmail(
+          to,
+          'Your Soro booking was updated',
+          '<p>An administrator updated your booking. Sign in to Soro to view its current status.</p>',
+        ),
+      ),
+    );
     return {
       message: 'Booking status updated successfully',
       booking: updatedBooking,
@@ -514,23 +594,14 @@ export class AdminService {
   // SYSTEM ANALYTICS
   // ============================================
 
-  async getSystemAnalytics(adminId: string) {
-    // Platform health metrics
-    const [totalApiCalls, errorRate, averageResponseTime] = await Promise.all([
-      // These would come from your monitoring service
-      // For now, returning placeholder values
-      Promise.resolve(125000),
-      Promise.resolve(0.02), // 2% error rate
-      Promise.resolve(145), // 145ms average
-    ]);
-
-    // Database statistics
+  async getSystemAnalytics(_adminId: string) {
+    const databaseSize = await this.prisma.$queryRaw<
+      { bytes: bigint }[]
+    >`SELECT pg_database_size(current_database()) AS bytes`;
     const dbStats = {
       totalRecords: await this.getTotalRecords(),
-      storageUsed: '2.4 GB', // Would come from DB metrics
-      activeConnections: 12, // Would come from DB metrics
+      storageBytes: Number(databaseSize[0]?.bytes || 0),
     };
-
     // User engagement metrics
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
@@ -555,17 +626,17 @@ export class AdminService {
 
     return {
       platformHealth: {
-        totalApiCalls,
-        errorRate: `${(errorRate * 100).toFixed(2)}%`,
-        averageResponseTime: `${averageResponseTime}ms`,
-        uptime: '99.9%',
+        totalApiCalls: null,
+        errorRate: null,
+        averageResponseTime: null,
+        uptimeSeconds: Math.floor(process.uptime()),
       },
       database: dbStats,
       engagement: {
         activeUsersLast30Days,
         bookingsLast30Days,
         echoesLast30Days,
-        averageSessionDuration: '12 minutes', // Would come from analytics
+        averageSessionDuration: null, // Would come from analytics
       },
     };
   }
@@ -586,42 +657,54 @@ export class AdminService {
   // CONTENT MODERATION
   // ============================================
 
-  async getContentModerationQueue(adminId: string) {
-    const [flaggedEchoes, pendingComments, reportedContent] = await Promise.all([
-      this.prisma.echo.findMany({
-        where: {
-          OR: [{ moderated: false }, { reportCount: { gte: 1 } }],
-        },
-        orderBy: [{ reportCount: 'desc' }, { createdAt: 'desc' }],
-        take: 20,
-      }),
-      this.prisma.blogComment.findMany({
-        where: { approved: false },
-        take: 20,
-        include: {
-          postRel: {
-            select: { title: true },
+  async getContentModerationQueue(adminId: string, q = { page: 1, limit: 20 }) {
+    const where: Prisma.EchoWhereInput = {
+      isArchived: false,
+      OR: [{ moderated: false }, { reports: { some: { status: 'Pending' } } }],
+    };
+    await this.prisma.auditLog.create({
+      data: { userId: adminId, action: 'moderation.queue.read', resourceType: 'Echo' },
+    });
+    const [flaggedEchoes, pendingComments, count, commentsCount, reportedContent] =
+      await Promise.all([
+        this.prisma.echo.findMany({
+          where,
+          orderBy: [{ reportCount: 'desc' }, { createdAt: 'desc' }],
+          take: q.limit,
+          skip: (q.page - 1) * q.limit,
+          select: {
+            id: true,
+            content: true,
+            authorName: true,
+            room: true,
+            circleId: true,
+            createdAt: true,
+            moderated: true,
+            crisisFlag: true,
+            reportCount: true,
+            reports: {
+              where: { status: 'Pending' },
+              take: 20,
+              select: { reason: true, createdAt: true },
+            },
           },
-          authorRel: {
-            select: { name: true, email: true },
-          },
-        },
-      }),
-      this.prisma.echo.count({
-        where: { reportCount: { gte: 1 } },
-      }),
-    ]);
-
+        }),
+        this.prisma.blogComment.findMany({
+          where: { approved: false },
+          take: q.limit,
+          skip: (q.page - 1) * q.limit,
+          orderBy: { createdAt: 'desc' },
+          include: { postRel: { select: { title: true } }, authorRel: { select: { name: true } } },
+        }),
+        this.prisma.echo.count({ where }),
+        this.prisma.blogComment.count({ where: { approved: false } }),
+        this.prisma.echo.count({ where: { reports: { some: { status: 'Pending' } } } }),
+      ]);
     return {
-      flaggedEchoes: {
-        items: flaggedEchoes,
-        count: flaggedEchoes.length,
-      },
-      pendingComments: {
-        items: pendingComments,
-        count: pendingComments.length,
-      },
+      flaggedEchoes: { items: flaggedEchoes, count },
+      pendingComments: { items: pendingComments, count: commentsCount },
       totalReported: reportedContent,
+      pagination: q,
     };
   }
 }

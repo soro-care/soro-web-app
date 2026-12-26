@@ -1,16 +1,24 @@
+import { Type } from 'class-transformer';
+import { ValidateNested } from 'class-validator';
+import { SurveyAnswersDto } from './survey-answers.dto';
+import { DiagnosisStatus } from '@prisma/client';
 // src/modules/survey/dto/create-survey.dto.ts
 
 import {
-  IsString,
-  IsEnum,
-  IsArray,
-  IsOptional,
-  MaxLength,
   ArrayMaxSize,
   ArrayMinSize,
+  IsArray,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateSurveyDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SurveyAnswersDto)
+  answers?: SurveyAnswersDto;
   @IsEnum(['Under 18', '18–21', '22–25', '26+'], {
     message: 'Invalid age range',
   })
@@ -35,7 +43,7 @@ export class CreateSurveyDto {
   @IsEnum(['Yes', 'No', 'Unsure'], {
     message: 'Invalid diagnosis status',
   })
-  diagnosed: string;
+  diagnosed: DiagnosisStatus;
 
   @IsOptional()
   @IsString()

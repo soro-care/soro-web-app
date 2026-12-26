@@ -1,14 +1,17 @@
+import { UserRole, UserStatus } from '@prisma/client';
+import { Type } from 'class-transformer';
+import { IsEnum, IsIn, IsInt, Max, Min } from 'class-validator';
 // src/modules/users/dto/get-users-query.dto.ts
-import { IsString, IsOptional, IsNumber } from 'class-validator';
+import { IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class GetUsersQueryDto {
   @IsOptional()
-  @IsString()
-  role?: string;
+  @IsEnum(UserRole)
+  role?: UserRole;
 
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsEnum(UserStatus)
+  status?: UserStatus;
 
   @IsOptional()
   @IsString()
@@ -16,17 +19,26 @@ export class GetUsersQueryDto {
 
   @IsOptional()
   @IsNumber()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   page?: number;
 
   @IsOptional()
   @IsNumber()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
   limit?: number;
 
   @IsOptional()
   @IsString()
+  @IsIn(['createdAt', 'name', 'email', 'role', 'status'])
   sortBy?: string;
 
   @IsOptional()
   @IsString()
+  @IsIn(['asc', 'desc'])
   sortOrder?: 'asc' | 'desc';
 }

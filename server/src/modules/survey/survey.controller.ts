@@ -1,32 +1,34 @@
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { PaginationDto } from '../../common/pagination.dto';
 // src/modules/survey/survey.controller.ts
 
 import {
-  Controller,
-  Post,
-  Get,
-  Put,
-  Delete,
   Body,
-  Param,
-  Query,
-  UseGuards,
+  Controller,
+  Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { SurveyService } from './survey.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { AdminGuard } from '../auth/guards/admin.guard';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { CreateSurveyDto, UpdateSurveyDto, GetSurveyAnalyticsDto } from './dto';
 import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
   ApiBearerAuth,
-  ApiQuery,
-  ApiParam,
   ApiBody,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AdminGuard } from '../auth/guards/admin.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CreateSurveyDto, GetSurveyAnalyticsDto, UpdateSurveyDto } from './dto';
+import { SurveyService } from './survey.service';
 
 @ApiTags('Survey')
 @Controller('survey')
@@ -271,7 +273,7 @@ export class SurveyController {
   }
 
   @Get('all')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiOperation({
     summary: 'Get all surveys',
     description: 'Retrieve all survey submissions (Admin only)',
@@ -324,12 +326,12 @@ export class SurveyController {
     status: 403,
     description: 'Forbidden - Admin access required',
   })
-  async getAllSurveys(@CurrentUser('id') userId: string) {
-    return this.surveyService.getAllSurveys(userId);
+  async getAllSurveys(@CurrentUser('id') userId: string, @Query() query: PaginationDto) {
+    return this.surveyService.getAllSurveys(userId, query);
   }
 
   @Delete(':surveyId')
-  @UseGuards(JwtAuthGuard, AdminGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Delete survey',

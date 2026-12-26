@@ -1,6 +1,6 @@
 // src/modules/users/cloudinary.service.ts
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 
@@ -22,22 +22,28 @@ export class CloudinaryService {
     file: Express.Multer.File,
     folder: string = 'soro-avatars',
   ): Promise<UploadApiResponse> {
+    if (!this.configService.get('CLOUDINARY_API_KEY'))
+      throw new ServiceUnavailableException('Image uploads are not configured');
     try {
-      return new Promise((resolve, reject) => {
+      return await new Promise((resolve, reject) => {
         const uploadStream = cloudinary.uploader.upload_stream(
           {
             folder,
-            resource_type: 'auto',
-            transformation: [
-              { width: 400, height: 400, crop: 'fill', gravity: 'face' },
-              { quality: 'auto:good' },
-              { fetch_format: 'auto' },
-            ],
+            resource_type: 'image',
+            allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
+            transformation:
+              folder === 'soro-drops'
+                ? [{ width: 1600, height: 1600, crop: 'limit' }, { quality: 'auto:good' }]
+                : [
+                    { width: 400, height: 400, crop: 'fill', gravity: 'face' },
+                    { quality: 'auto:good' },
+                    { fetch_format: 'auto' },
+                  ],
           },
           (error, result) => {
-            if (error) {
+            if (error || !result) {
               this.logger.error('Cloudinary upload error:', error);
-              return reject(error);
+              return reject(error || new Error('No upload response'));
             }
             this.logger.log(`✅ Image uploaded: ${result.secure_url}`);
             resolve(result);
@@ -48,11 +54,11 @@ export class CloudinaryService {
       });
     } catch (error) {
       this.logger.error('Upload failed:', error);
-      throw error;
+      throw new ServiceUnavailableException('Image upload failed. Please try again.');
     }
   }
 
-  async deleteImage(publicId: string): Promise<any> {
+  async deleteImage(publicId: string): Promise<unknown> {
     try {
       const result = await cloudinary.uploader.destroy(publicId);
       this.logger.log(`🗑️ Image deleted: ${publicId}`);
@@ -64,9 +70,9 @@ export class CloudinaryService {
   }
 
   extractPublicId(url: string): string {
-    // Extract public_id from Cloudinary URL
-    const parts = url.split('/');
-    const filename = parts[parts.length - 1];
-    return filename.split('.')[0];
+    const path = new URL(url).pathname;
+    const match = path.match(/\/upload\/(?:v\d+\/)?(.+)\.[^.]+$/);
+    if (!match || !match[1].startsWith('soro-avatars/')) throw new Error('Not a managed avatar');
+    return match[1];
   }
 }

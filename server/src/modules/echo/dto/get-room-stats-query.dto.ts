@@ -1,7 +1,7 @@
 // src/modules/echo/dto/get-room-stats-query.dto.ts
 
-import { IsOptional, IsBoolean } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { IsBoolean, IsOptional } from 'class-validator';
 
 export class GetRoomStatsQueryDto {
   @IsOptional()

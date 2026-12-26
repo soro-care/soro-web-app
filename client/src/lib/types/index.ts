@@ -28,7 +28,6 @@ export type ProfessionalUser = BaseUser & {
   totalSessions?: number;
 };
 
-
 export type RegularUser = BaseUser & {
   role: 'USER';
   dateOfBirth?: string;
@@ -120,7 +119,10 @@ export type ProfessionalProfileFormData = {
   yearsOfExperience: string;
 };
 
-export type ProfessionalProfileUpdateData = Omit<ProfessionalProfileFormData, 'yearsOfExperience' | 'qualifications'> & {
+export type ProfessionalProfileUpdateData = Omit<
+  ProfessionalProfileFormData,
+  'yearsOfExperience' | 'qualifications'
+> & {
   yearsOfExperience: number;
   qualifications: string[];
 };
@@ -165,5 +167,3 @@ export type SidebarContentProps = {
 export type ProfessionalLayoutProps = {
   children: React.ReactNode;
 };
-
-

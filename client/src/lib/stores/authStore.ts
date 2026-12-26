@@ -1,13 +1,23 @@
-// ============================================
-// 📁 FILE: src/lib/stores/authStore.ts
-// Zustand store for authentication state
-// ============================================
-
-import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
 import { authAPI } from '@/lib/api/auth';
-import type { AuthState, LoginData, RegisterData, OTPVerifyData, User } from '@/types/auth';
+import axios from 'axios';
+import type { AuthState, LoginData, OTPVerifyData, RegisterData, User } from '@/types/auth';
 import { toast } from 'sonner';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { useSurveyStore } from './surveyStore';
+let hydration: Promise<void> | null = null;
+
+function setAuthCookie(maxAge: number) {
+  if (typeof document !== 'undefined') {
+    document.cookie = `soro_auth=1; path=/; max-age=${maxAge}; SameSite=Lax`;
+  }
+}
+
+function clearAuthCookie() {
+  if (typeof document !== 'undefined') {
+    document.cookie = 'soro_auth=; path=/; max-age=0';
+  }
+}
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -15,111 +25,149 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       isAuthenticated: false,
       isLoading: false,
+      isHydrated: false,
+      error: null,
 
       setUser: (user) => set({ user, isAuthenticated: !!user }),
+      clearError: () => set({ error: null }),
 
-      register: async (data: RegisterData) => {
-        set({ isLoading: true });
+      // ── Hydrate user from /auth/me (called on app boot) ──────────────────
+      hydrateUser: async () => {
+        if (get().isHydrated) return;
+        if (hydration) return hydration;
+        hydration = (async () => {
+          const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+          if (!token) {
+            clearAuthCookie();
+            set({ user: null, isAuthenticated: false, isHydrated: true });
+            return;
+          }
+          try {
+            const { data } = await authAPI.getCurrentUser();
+            setAuthCookie(7 * 24 * 60 * 60);
+            set({ user: data as User, isAuthenticated: true, error: null });
+          } catch (error) {
+            if (
+              axios.isAxiosError(error) &&
+              (!error.response || error.response.status >= 500 || error.response.status === 429)
+            ) {
+              // Keep credentials for recovery, but do not treat a cached profile as verified.
+              set({
+                user: null,
+                isAuthenticated: false,
+                error:
+                  'We could not verify your session right now. Please refresh and try again shortly.',
+              });
+              return;
+            }
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            clearAuthCookie();
+            set({ user: null, isAuthenticated: false });
+          } finally {
+            set({ isHydrated: true });
+          }
+        })();
         try {
-          // Remove confirmPassword before sending to API
-          const { confirmPassword, ...registerData } = data;
-          await authAPI.register(registerData);
-          toast.success('Registration successful! Check your email for OTP.');
-        } catch (error: any) {
-          const message = error.response?.data?.message || 'Registration failed';
+          await hydration;
+        } finally {
+          hydration = null;
+        }
+      },
+
+      // ── Register (sends OTP, no session created) ──────────────────────────
+      register: async (data: RegisterData) => {
+        set({ isLoading: true, error: null });
+        try {
+          await authAPI.register(data);
+          toast.success('OTP sent! Check your email.');
+        } catch (err: unknown) {
+          const message =
+            (err as { response?: { data?: { message?: string } } }).response?.data?.message ||
+            'Registration failed. Please try again.';
+          set({ error: message });
           toast.error(message);
-          throw error;
+          throw err;
         } finally {
           set({ isLoading: false });
         }
       },
 
+      // ── Verify OTP (creates account, no tokens returned) ──────────────────
       verifyOTP: async (data: OTPVerifyData) => {
-        set({ isLoading: true });
+        set({ isLoading: true, error: null });
         try {
-          const response = await authAPI.verifyOTP(data);
-          
-          // Securely store tokens
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('accessToken', response.accessToken);
-            localStorage.setItem('refreshToken', response.refreshToken);
-          }
-          
-          set({ 
-            user: response.user, 
-            isAuthenticated: true,
-            isLoading: false 
-          });
-          
-          toast.success('Email verified successfully!');
-        } catch (error: any) {
-          set({ isLoading: false });
-          const message = error.response?.data?.message || 'OTP verification failed';
+          await authAPI.verifyOTP(data);
+          toast.success('Account verified! Please sign in.');
+          // Backend does NOT return tokens here — user must log in next
+        } catch (err: unknown) {
+          const message =
+            (err as { response?: { data?: { message?: string } } }).response?.data?.message ||
+            'Verification failed. Please check your code.';
+          set({ error: message });
           toast.error(message);
-          throw error;
+          throw err;
+        } finally {
+          set({ isLoading: false });
         }
       },
 
+      // ── Login ─────────────────────────────────────────────────────────────
       login: async (data: LoginData) => {
-        set({ isLoading: true });
+        set({ isLoading: true, error: null });
         try {
           const response = await authAPI.login(data);
-          
-          // Securely store tokens
+          // response shape: { message, data: { user, accessToken, refreshToken } }
+          const { user, accessToken, refreshToken } = response.data;
+
           if (typeof window !== 'undefined') {
-            localStorage.setItem('accessToken', response.accessToken);
-            localStorage.setItem('refreshToken', response.refreshToken);
-            
-            // Store remember me preference
-            if (data.rememberMe) {
-              localStorage.setItem('rememberMe', 'true');
-            }
+            localStorage.setItem('accessToken', accessToken);
+            localStorage.setItem('refreshToken', refreshToken);
           }
-          
-          set({ 
-            user: response.user, 
-            isAuthenticated: true,
-            isLoading: false 
-          });
-          
-          toast.success(`Welcome back, ${response.user.name}!`);
-        } catch (error: any) {
-          set({ isLoading: false });
-          const message = error.response?.data?.message || 'Login failed';
+
+          // Set a non-httpOnly cookie so Next.js middleware can detect auth
+          setAuthCookie(7 * 24 * 60 * 60); // 7 days
+
+          useSurveyStore.setState({ hasSurvey: null });
+          set({ user: user as User, isAuthenticated: true, isHydrated: true });
+          toast.success(`Welcome back, ${user.name}!`);
+        } catch (err: unknown) {
+          const message =
+            (err as { response?: { data?: { message?: string } } }).response?.data?.message ||
+            'Invalid credentials. Please try again.';
+          set({ error: message });
           toast.error(message);
-          throw error;
+          throw err;
+        } finally {
+          set({ isLoading: false });
         }
       },
 
+      // ── Logout ────────────────────────────────────────────────────────────
       logout: async () => {
         try {
           await authAPI.logout();
-        } catch (error) {
-          console.error('Logout error:', error);
+        } catch {
+          // Logout best-effort — always clear client state
         } finally {
-          // Clear all auth data
           if (typeof window !== 'undefined') {
             localStorage.removeItem('accessToken');
             localStorage.removeItem('refreshToken');
-            localStorage.removeItem('rememberMe');
           }
-          
-          set({ 
-            user: null, 
-            isAuthenticated: false 
-          });
-          
-          toast.info('Logged out successfully');
+          clearAuthCookie();
+          useSurveyStore.setState({ hasSurvey: null });
+          set({ user: null, isAuthenticated: false, isHydrated: true, error: null });
+          toast.info('You have been signed out.');
         }
       },
     }),
     {
-      name: 'auth-storage',
+      name: 'soro-auth',
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ 
+      partialize: (state) => ({
         user: state.user,
-        isAuthenticated: state.isAuthenticated 
+        isAuthenticated: state.isAuthenticated,
       }),
-    }
-  )
+    },
+  ),
 );

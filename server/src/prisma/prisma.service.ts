@@ -1,37 +1,36 @@
 // src/prisma/prisma.service.ts
-import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { Pool } from 'pg';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '@prisma/client';
+import { databasePoolConfig } from '../config/database.config';
+import { ResilientPool } from './resilient-pool';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
-  private pool: Pool;
+  private readonly pool: ResilientPool;
 
   constructor() {
-    // Call super() FIRST with the adapter configuration
-    const pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-    });
+    const pool = new ResilientPool(databasePoolConfig());
 
     const adapter = new PrismaPg(pool);
 
     super({
       adapter,
-      log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
+      log: ['error'],
     });
 
-    // Now assign to this.pool AFTER super()
     this.pool = pool;
+    pool.on('error', () => this.logger.error('Idle database connection failed'));
   }
 
   async onModuleInit() {
     try {
       await this.$connect();
+      await this.$queryRaw`SELECT 1`;
       this.logger.log('✅ Database connected successfully');
     } catch (error) {
-      this.logger.error('Failed to connect to database:', error);
+      this.logger.error('Failed to connect to database');
       throw error;
     }
   }
@@ -41,18 +40,17 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       await this.$disconnect();
       await this.pool.end();
       this.logger.log('Database disconnected and pool closed');
-    } catch (error) {
-      this.logger.error('Error disconnecting from database:', error);
+    } catch {
+      this.logger.error('Error disconnecting from database');
     }
   }
 
-  // Optional: Health check method
   async healthCheck(): Promise<boolean> {
     try {
       await this.$queryRaw`SELECT 1`;
       return true;
-    } catch (error) {
-      this.logger.error('Database health check failed:', error);
+    } catch {
+      this.logger.error('Database health check failed');
       return false;
     }
   }

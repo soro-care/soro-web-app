@@ -5,17 +5,17 @@
 
 'use client';
 
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { forgotPasswordSchema, type ForgotPasswordInput } from '@/lib/validations/auth';
-import { authAPI } from '@/lib/api/auth';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/new-input';
 import { Label } from '@/components/ui/label';
-import { Loader2, Mail, ArrowLeft, Check } from 'lucide-react';
+import { Input } from '@/components/ui/new-input';
+import { authAPI } from '@/lib/api/auth';
+import { forgotPasswordSchema, type ForgotPasswordInput } from '@/lib/validations/auth';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { ArrowLeft, Check, Loader2, Mail } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
 export default function ForgotPasswordPage() {
@@ -39,8 +39,11 @@ export default function ForgotPasswordPage() {
       setSubmittedEmail(data.email);
       setEmailSent(true);
       toast.success('Reset instructions sent to your email');
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to send reset email');
+    } catch (error: unknown) {
+      toast.error(
+        (error as { response?: { data?: { message?: string } } }).response?.data?.message ||
+          'Failed to send reset email',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -60,25 +63,21 @@ export default function ForgotPasswordPage() {
           <p className="text-gray-600 dark:text-gray-400">
             We sent password reset instructions to
             <br />
-            <span className="font-medium text-gray-900 dark:text-white">
-              {submittedEmail}
-            </span>
+            <span className="font-medium text-gray-900 dark:text-white">{submittedEmail}</span>
           </p>
         </div>
 
         <div className="space-y-3">
           <Button
-            onClick={() => router.push(`/reset-password?email=${encodeURIComponent(submittedEmail)}`)}
-            className="w-full bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700"
+            onClick={() =>
+              router.push(`/reset-password?email=${encodeURIComponent(submittedEmail)}`)
+            }
+            className="w-full bg-primary hover:bg-primary/90"
           >
             Enter Reset Code
           </Button>
 
-          <Button
-            onClick={() => setEmailSent(false)}
-            variant="outline"
-            className="w-full"
-          >
+          <Button onClick={() => setEmailSent(false)} variant="outline" className="w-full">
             Try another email
           </Button>
         </div>
@@ -86,7 +85,7 @@ export default function ForgotPasswordPage() {
         <div className="pt-4">
           <Link
             href="/login"
-            className="text-sm text-purple-600 hover:text-purple-500 dark:text-purple-400"
+            className="text-sm text-primary hover:text-primary/80 dark:text-primary-200"
           >
             Back to login
           </Link>
@@ -106,7 +105,7 @@ export default function ForgotPasswordPage() {
           Back to login
         </Link>
 
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center mx-auto mb-6">
+        <div className="w-16 h-16 rounded-2xl bg-primary flex items-center justify-center mx-auto mb-6">
           <Mail className="w-8 h-8 text-white" />
         </div>
 
@@ -114,7 +113,7 @@ export default function ForgotPasswordPage() {
           Forgot password?
         </h2>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400 text-center">
-          No worries, we'll send you reset instructions
+          No worries, we&apos;ll send you reset instructions
         </p>
       </div>
 
@@ -131,15 +130,13 @@ export default function ForgotPasswordPage() {
             disabled={isLoading}
           />
           {errors.email && (
-            <p className="text-sm text-red-600 dark:text-red-400">
-              {errors.email.message}
-            </p>
+            <p className="text-sm text-red-600 dark:text-red-400">{errors.email.message}</p>
           )}
         </div>
 
         <Button
           type="submit"
-          className="w-full bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white py-6 text-base font-medium rounded-xl shadow-lg shadow-purple-500/30"
+          className="w-full bg-primary hover:bg-primary/90 text-primary-foreground py-6 text-base font-medium rounded-xl shadow-lg shadow-primary/15"
           disabled={isLoading}
         >
           {isLoading ? (
@@ -154,9 +151,9 @@ export default function ForgotPasswordPage() {
 
         <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
           <p className="text-xs text-blue-800 dark:text-blue-200 leading-relaxed">
-            <strong>Note:</strong> For security, you'll receive an email only if 
-            an account exists with this address. Check your spam folder if you don't 
-            see it within a few minutes.
+            <strong>Note:</strong> For security, you&apos;ll receive an email only if an account
+            exists with this address. Check your spam folder if you don&apos;t see it within a few
+            minutes.
           </p>
         </div>
       </form>

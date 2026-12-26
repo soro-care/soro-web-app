@@ -1,14 +1,14 @@
 import {
-  IsEmail,
-  IsString,
-  MinLength,
-  MaxLength,
-  Matches,
-  IsNotEmpty,
-  IsOptional,
-  IsBoolean,
   IsArray,
+  IsBoolean,
+  IsEmail,
+  IsNotEmpty,
   IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
 } from 'class-validator';
 
 export class RegisterProfessionalDto {
@@ -24,8 +24,7 @@ export class RegisterProfessionalDto {
   @IsString()
   @MinLength(8)
   @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/, {
-    message:
-      'Password must contain uppercase, lowercase, number, and special character',
+    message: 'Password must contain uppercase, lowercase, number, and special character',
   })
   password: string;
 

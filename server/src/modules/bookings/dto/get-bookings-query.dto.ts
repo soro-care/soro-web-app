@@ -1,21 +1,28 @@
+import { BookingStatus } from '@prisma/client';
+import { IsEnum, IsInt, Max, Min } from 'class-validator';
 // src/modules/bookings/dto/create-booking.dto.ts
 
-import { IsString, IsDateString, IsOptional, IsNumber } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsDateString, IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class GetBookingsQueryDto {
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsEnum(BookingStatus)
+  status?: BookingStatus;
 
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @IsInt()
+  @Min(1)
   page?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @IsInt()
+  @Min(1)
+  @Max(100)
   limit?: number;
 
   @IsOptional()

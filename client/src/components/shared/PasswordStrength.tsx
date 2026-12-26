@@ -14,22 +14,22 @@ interface PasswordStrengthProps {
 export function PasswordStrength({ password }: PasswordStrengthProps) {
   const strength = useMemo(() => {
     if (!password) return 0;
-    
+
     let score = 0;
-    
+
     // Length
     if (password.length >= 12) score += 1;
     if (password.length >= 16) score += 1;
-    
+
     // Character variety
     if (/[a-z]/.test(password)) score += 1;
     if (/[A-Z]/.test(password)) score += 1;
     if (/[0-9]/.test(password)) score += 1;
     if (/[^a-zA-Z0-9]/.test(password)) score += 1;
-    
+
     // No repeating characters
     if (!/(.)\1{2,}/.test(password)) score += 1;
-    
+
     return Math.min(score, 5);
   }, [password]);
 

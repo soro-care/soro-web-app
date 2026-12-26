@@ -1,6 +1,6 @@
 // src/modules/echo/dto/share-echo.dto.ts
 
-import { IsString, IsNotEmpty, IsEnum } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsString } from 'class-validator';
 
 export class ShareEchoDto {
   @IsString()

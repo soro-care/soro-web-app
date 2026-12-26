@@ -78,15 +78,15 @@ enum EchoSentiment {
 // ============================================
 
 model AuditLog {
-  id            String   @id @default(cuid())
-  userId        String?
-  action        String
-  resourceType  String?
-  resourceId    String?
-  ipAddress     String?
-  userAgent     String?
-  metadata      Json?
-  createdAt     DateTime @default(now())
+  id           String   @id @default(cuid())
+  userId       String?
+  action       String
+  resourceType String?
+  resourceId   String?
+  ipAddress    String?
+  userAgent    String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
 
   @@index([userId])
   @@index([action])
@@ -95,9 +95,9 @@ model AuditLog {
 }
 
 model ConsentRecord {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   consentType String
   version     String
   givenAt     DateTime
@@ -105,7 +105,7 @@ model ConsentRecord {
   revokedAt   DateTime?
   ipAddress   String?
   userAgent   String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
   @@index([userId])
   @@map("consent_records")
@@ -155,6 +155,16 @@ model User {
   yearsOfExperience Int?
 
   // Relations
+  preferences           WellbeingPreference?
+  activities            ActivitySession[]
+  gardenEvents          GardenEvent[]
+  journals              JournalEntry[]
+  aiMemories            AiMemory[]
+  dailyReflections      DailyReflection[]
+  creativeWorks         CreativeWork[]
+  assessments           AssessmentRecord[]
+  communityProfile      CommunityProfile?
+  moodEntries           MoodEntry[]
   survey                Survey?
   bookingsAsUser        Booking[]            @relation("UserBookings")
   bookingsAsPro         Booking[]            @relation("ProfessionalBookings")
@@ -166,6 +176,7 @@ model User {
   preAuthorizations     PreAuthorization[]
   consentRecords        ConsentRecord[]
   emergencyContacts     EmergencyContact[]
+  trainingCertificate   PSNCertificate?
   psnApplications       PSNApplication[]     @relation("PSNApplicationUser")
   psnProgress           PSNProgress[]        @relation("PSNProgressUser")
 
@@ -221,11 +232,12 @@ model Availability {
 }
 
 model Booking {
-  id                      String          @id @default(cuid())
+  professionalNote        ProfessionalBookingNote?
+  id                      String                   @id @default(cuid())
   userPseudonymousId      String
   counselorPseudonymousId String
-  user                    User            @relation("UserBookings", fields: [userPseudonymousId], references: [pseudonymousId], onDelete: Cascade)
-  professional            User            @relation("ProfessionalBookings", fields: [counselorPseudonymousId], references: [pseudonymousId], onDelete: Cascade)
+  user                    User                     @relation("UserBookings", fields: [userPseudonymousId], references: [pseudonymousId], onDelete: Cascade)
+  professional            User                     @relation("ProfessionalBookings", fields: [counselorPseudonymousId], references: [pseudonymousId], onDelete: Cascade)
   date                    DateTime
   startTime               String
   endTime                 String
@@ -234,16 +246,18 @@ model Booking {
   notes                   String?
   meetingLink             String?
   meetingPassword         String?
-  status                  BookingStatus   @default(Pending)
+  status                  BookingStatus            @default(Pending)
   cancellationReason      String?
   rescheduledFrom         String?
-  reminderSent            Boolean         @default(false)
-  createdAt               DateTime        @default(now())
-  updatedAt               DateTime        @updatedAt
+  reminderSent            Boolean                  @default(false)
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
   notifications           Notification[]
 
   @@index([userPseudonymousId])
   @@index([counselorPseudonymousId])
+  @@index([counselorPseudonymousId, date, status])
+  @@index([userPseudonymousId, date, status])
   @@index([date])
   @@index([status])
   @@map("bookings")
@@ -258,6 +272,7 @@ model ChatSession {
   patientPseudonymousId   String
   counselorPseudonymousId String
   sessionType             String        @default("peer")
+  buddyMode               String        @default("listen")
   encryptionKeyId         String
   crisisDetected          Boolean       @default(false)
   crisisLevel             String?
@@ -276,6 +291,7 @@ model ChatSession {
 }
 
 model ChatMessage {
+  responseToId         String?     @unique
   id                   String      @id @default(cuid())
   sessionId            String
   session              ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -300,6 +316,7 @@ model ChatMessage {
 // ============================================
 
 model Survey {
+  encryptedAnswers String?
   id               String          @id @default(cuid())
   user             String          @unique
   userRel          User            @relation(fields: [user], references: [id], onDelete: Cascade)
@@ -375,23 +392,30 @@ model BlogComment {
 // ============================================
 
 model Echo {
-  id           String        @id @default(cuid())
-  content      String
-  authorName   String
-  room         EchoRoom
-  sentiment    EchoSentiment @default(neutral)
-  wordCount    Int           @default(0)
-  moderated    Boolean       @default(true)
-  crisisFlag   Boolean       @default(false)
-  isArchived   Boolean       @default(false)
-  reportCount  Int           @default(0)
-  emotionTags  String[]
-  likes        Json          @default("[]")
-  comments     Json          @default("[]")
-  shareCount   Int           @default(0)
-  shareLogs    Json          @default("[]")
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  authorId           String?
+  author             CommunityProfile? @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  circleId           String?
+  circle             CommunityCircle?  @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  relationalComments EchoComment[]
+  reactions          EchoReaction[]
+  reports            EchoReport[]
+  id                 String            @id @default(cuid())
+  content            String
+  authorName         String
+  room               EchoRoom
+  sentiment          EchoSentiment     @default(neutral)
+  wordCount          Int               @default(0)
+  moderated          Boolean           @default(true)
+  crisisFlag         Boolean           @default(false)
+  isArchived         Boolean           @default(false)
+  reportCount        Int               @default(0)
+  emotionTags        String[]
+  likes              Json              @default("[]")
+  comments           Json              @default("[]")
+  shareCount         Int               @default(0)
+  shareLogs          Json              @default("[]")
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
   @@index([room])
   @@index([createdAt])
@@ -497,20 +521,344 @@ model PSNModule {
 }
 
 model PSNProgress {
-  id             String      @id @default(cuid())
+  id             String    @id @default(cuid())
   userId         String
-  user           User        @relation("PSNProgressUser", fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation("PSNProgressUser", fields: [userId], references: [id], onDelete: Cascade)
   moduleId       String
-  module         PSNModule   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  completed      Boolean     @default(false)
+  module         PSNModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  completed      Boolean   @default(false)
   preAssessment  Json?
   postAssessment Json?
-  videoWatched   Boolean     @default(false)
+  videoWatched   Boolean   @default(false)
   completedAt    DateTime?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@unique([userId, moduleId])
   @@index([userId])
   @@map("psn_progress")
+}
+
+model MoodEntry {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mood          String
+  intensity     String
+  encryptedNote String?
+  sleepHours    Float?
+  energy        Int?
+  context       String[]
+  createdAt     DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("mood_entries")
+}
+
+model SupportTicket {
+  purpose          String   @default("support")
+  organization     String?
+  id               String   @id @default(cuid())
+  userId           String?
+  name             String
+  email            String
+  encryptedMessage String
+  status           String   @default("Open")
+  createdAt        DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@map("support_tickets")
+}
+
+model ProfessionalBookingNote {
+  bookingId        String   @id
+  booking          Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  encryptedContent String
+  updatedAt        DateTime @updatedAt
+
+  @@map("professional_booking_notes")
+}
+
+model EmailDelivery {
+  provider         String   @default("resend")
+  id               String   @id @default(cuid())
+  subject          String
+  encryptedPayload String?
+  status           String   @default("Queued")
+  failureReason    String?
+  providerId       String?  @unique
+  attempts         Int      @default(0)
+  nextAttemptAt    DateTime @default(now())
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@map("email_deliveries")
+}
+
+model AiUsage {
+  scope    String
+  day      String
+  requests Int    @default(0)
+
+  @@id([scope, day])
+  @@map("ai_usage")
+}
+
+// Personal wellbeing data stays separate from professional intake and research consent.
+model WellbeingPreference {
+  gardenWateredTotal Int      @default(0)
+  userId             String   @id
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cornerName         String   @default("My corner")
+  avatarKey          String   @default("sprout")
+  quietAppearance    Boolean  @default(false)
+  reducedMotion      Boolean  @default(false)
+  memoryEnabled      Boolean  @default(false)
+  updatedAt          DateTime @updatedAt
+
+  @@map("wellbeing_preferences")
+}
+
+model ActivitySession {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activityKey String
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  helpful     String?
+  moodBefore  String?
+  moodAfter   String?
+
+  @@index([userId, startedAt])
+  @@map("activity_sessions")
+}
+
+model GardenEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  kind      String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([userId, createdAt])
+  @@map("garden_events")
+}
+
+model JournalEntry {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category         String
+  encryptedContent String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("journal_entries")
+}
+
+model AiMemory {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  encryptedContent String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId])
+  @@map("ai_memories")
+}
+
+model DailyReflection {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateKey         String
+  questionId      String
+  encryptedAnswer String
+  completedAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, dateKey])
+  @@index([userId, completedAt])
+  @@map("daily_reflections")
+}
+
+model CreativeWork {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  encryptedData String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("creative_works")
+}
+
+model AssessmentRecord {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind             String
+  version          String   @default("wellbeing-1")
+  encryptedAnswers String
+  researchConsent  Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  @@index([userId, kind, createdAt])
+  @@map("assessment_records")
+}
+
+model CommunityProfile {
+  sentBuddyRequests     CommunityBuddy[]  @relation("BuddySender")
+  receivedBuddyRequests CommunityBuddy[]  @relation("BuddyRecipient")
+  id                    String            @id @default(cuid())
+  userId                String            @unique
+  user                  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alias                 String
+  createdAt             DateTime          @default(now())
+  echoes                Echo[]
+  comments              EchoComment[]
+  reactions             EchoReaction[]
+  reports               EchoReport[]
+  blocks                CommunityBlock[]  @relation("Blocker")
+  blockedBy             CommunityBlock[]  @relation("Blocked")
+  memberships           CircleMember[]
+  ownedCircles          CommunityCircle[] @relation("CircleOwner")
+  sentCircleInvites     CircleInvite[]    @relation("CircleInviteSender")
+  receivedCircleInvites CircleInvite[]    @relation("CircleInviteRecipient")
+
+  @@map("community_profiles")
+}
+
+model EchoComment {
+  id          String            @id @default(cuid())
+  echoId      String
+  echo        Echo              @relation(fields: [echoId], references: [id], onDelete: Cascade)
+  authorId    String?
+  author      CommunityProfile? @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  legacyAlias String?
+  content     String
+  moderated   Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+
+  @@index([echoId, createdAt])
+  @@map("echo_comments")
+}
+
+model EchoReaction {
+  id        String            @id @default(cuid())
+  echoId    String
+  echo      Echo              @relation(fields: [echoId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    CommunityProfile? @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  legacyKey String?           @unique
+
+  @@unique([echoId, authorId])
+  @@map("echo_reactions")
+}
+
+model EchoReport {
+  id        String           @id @default(cuid())
+  echoId    String
+  echo      Echo             @relation(fields: [echoId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    CommunityProfile @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reason    String
+  status    String           @default("Pending")
+  createdAt DateTime         @default(now())
+
+  @@unique([echoId, authorId])
+  @@index([status, createdAt])
+  @@index([authorId, createdAt])
+  @@map("echo_reports")
+}
+
+model CommunityBlock {
+  blockerId String
+  blocker   CommunityProfile @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   CommunityProfile @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime         @default(now())
+
+  @@id([blockerId, blockedId])
+  @@map("community_blocks")
+}
+
+model CommunityCircle {
+  id             String            @id @default(cuid())
+  title          String
+  description    String
+  approved       Boolean           @default(false)
+  private        Boolean           @default(false)
+  capacity       Int               @default(12)
+  ownerProfileId String?
+  owner          CommunityProfile? @relation("CircleOwner", fields: [ownerProfileId], references: [id], onDelete: SetNull)
+  createdAt      DateTime          @default(now())
+  members        CircleMember[]
+  echoes         Echo[]
+  invites        CircleInvite[]
+
+  @@map("community_circles")
+}
+
+model CircleInvite {
+  id               String           @id @default(cuid())
+  circleId         String
+  circle           CommunityCircle  @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  profileId        String
+  profile          CommunityProfile @relation("CircleInviteRecipient", fields: [profileId], references: [id], onDelete: Cascade)
+  inviterProfileId String
+  inviter          CommunityProfile @relation("CircleInviteSender", fields: [inviterProfileId], references: [id], onDelete: Cascade)
+  status           String           @default("Pending")
+  createdAt        DateTime         @default(now())
+  respondedAt      DateTime?
+
+  @@unique([circleId, profileId])
+  @@index([profileId, status, createdAt])
+  @@map("circle_invites")
+}
+
+model CircleMember {
+  circleId  String
+  circle    CommunityCircle  @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   CommunityProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  role      String           @default("member")
+  createdAt DateTime         @default(now())
+
+  @@id([circleId, profileId])
+  @@map("circle_members")
+}
+
+model CommunityBuddy {
+  id          String           @id @default(cuid())
+  requesterId String
+  requester   CommunityProfile @relation("BuddySender", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient   CommunityProfile @relation("BuddyRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  pairKey     String           @unique
+  status      String           @default("Pending")
+  createdAt   DateTime         @default(now())
+
+  @@index([recipientId, status])
+  @@map("community_buddies")
+}
+
+model PSNCertificate {
+  userId        String   @id
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  certificateId String   @unique @default(cuid())
+  reviewedBy    String
+  issuedAt      DateTime @default(now())
+
+  @@map("psn_certificates")
 }

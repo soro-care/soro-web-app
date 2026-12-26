@@ -3,16 +3,19 @@
 // Admin API functions
 // ============================================
 
-import { apiClient } from './client';
 import type { User } from '@/types/auth';
 import type { Booking } from './bookings';
-import type { Echo } from './echo';
+import { apiClient } from './client';
 
 export interface AdminStats {
+  trends?: {
+    userGrowth: { date: string; count: number }[];
+    bookingGrowth: { date: string; count: number }[];
+  };
   totalUsers: number;
   totalProfessionals: number;
   totalBookings: number;
-  totalRevenue: number;
+  totalRevenue: number | null;
   activeUsers: number;
   newUsersThisMonth: number;
   completedBookings: number;
@@ -22,10 +25,19 @@ export interface AdminStats {
 }
 
 export interface SystemAnalytics {
-  userGrowth: Array<{ date: string; count: number }>;
-  bookingTrends: Array<{ date: string; bookings: number; revenue: number }>;
-  popularRooms: Array<{ room: string; count: number }>;
-  professionalPerformance: Array<{ name: string; bookings: number; rating: number }>;
+  platformHealth: {
+    totalApiCalls: null;
+    errorRate: null;
+    averageResponseTime: null;
+    uptimeSeconds: number;
+  };
+  database: { totalRecords: number; storageBytes: number };
+  engagement: {
+    activeUsersLast30Days: number;
+    bookingsLast30Days: number;
+    echoesLast30Days: number;
+    averageSessionDuration: null;
+  };
 }
 
 export interface ModerationItem {
@@ -33,6 +45,7 @@ export interface ModerationItem {
   type: 'echo' | 'comment' | 'booking';
   content: string;
   reportCount: number;
+  reports?: { reason: string; createdAt: string }[];
   flaggedAt: string;
   status: 'pending' | 'approved' | 'rejected';
 }
@@ -94,16 +107,59 @@ export const adminAPI = {
   },
 
   // Content moderation
-  getModerationQueue: async (): Promise<ModerationItem[]> => {
-    const response = await apiClient.get('/admin/moderation/queue');
-    return response.data;
+  getModerationQueue: async (
+    page = 1,
+  ): Promise<{
+    items: ModerationItem[];
+    total: number;
+    hasPrevious: boolean;
+    hasNext: boolean;
+  }> => {
+    const response = await apiClient.get('/admin/moderation/queue', {
+      params: { page, limit: 20 },
+    });
+    const queue = response.data as {
+      flaggedEchoes: {
+        items: Array<{ id: string; content: string; reportCount: number; createdAt: string }>;
+        count: number;
+      };
+      pendingComments: {
+        items: Array<{ id: string; content: string; createdAt: string }>;
+        count: number;
+      };
+    };
+    const items = [
+      ...queue.flaggedEchoes.items.map((item) => ({
+        ...item,
+        type: 'echo' as const,
+        flaggedAt: item.createdAt,
+        status: 'pending' as const,
+      })),
+      ...queue.pendingComments.items.map((item) => ({
+        ...item,
+        type: 'comment' as const,
+        reportCount: 0,
+        flaggedAt: item.createdAt,
+        status: 'pending' as const,
+      })),
+    ];
+    return {
+      items,
+      total: queue.flaggedEchoes.count + queue.pendingComments.count,
+      hasPrevious: page > 1,
+      hasNext: queue.flaggedEchoes.count > page * 20 || queue.pendingComments.count > page * 20,
+    };
   },
 
   moderateContent: async (
     storyId: string,
     action: 'approve' | 'reject',
-    reason?: string
+    reason?: string,
   ): Promise<void> => {
-    await apiClient.put(`/echo/moderation/${storyId}`, { action, reason });
+    await apiClient.put(`/echo/moderation/${storyId}`, {
+      moderated: action === 'approve',
+      isArchived: action === 'reject',
+      moderationNote: reason,
+    });
   },
 };

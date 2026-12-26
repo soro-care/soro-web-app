@@ -1,35 +1,36 @@
 // src/modules/bookings/bookings.controller.ts
 
 import {
+  Body,
   Controller,
   Get,
-  Post,
-  Put,
-  Body,
-  Param,
-  Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { BookingsService } from './bookings.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
-  CreateBookingDto,
-  UpdateBookingStatusDto,
-  RescheduleBookingDto,
-  GetBookingsQueryDto,
-} from './dto';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
   ApiBearerAuth,
-  ApiQuery,
-  ApiParam,
   ApiBody,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { BookingsService } from './bookings.service';
+import {
+  ConfirmRescheduleDto,
+  CreateBookingDto,
+  GetBookingsQueryDto,
+  RescheduleBookingDto,
+  UpdateBookingStatusDto,
+} from './dto';
 
 @ApiTags('Bookings')
 @ApiBearerAuth('JWT-auth')
@@ -495,7 +496,11 @@ export class BookingsController {
     status: 404,
     description: 'Booking not found',
   })
-  async confirmReschedule(@CurrentUser('userId') userId: string, @Param('id') bookingId: string) {
-    return this.bookingsService.confirmBooking(userId, bookingId);
+  async confirmReschedule(
+    @CurrentUser('userId') userId: string,
+    @Param('id') bookingId: string,
+    @Body() dto: ConfirmRescheduleDto,
+  ) {
+    return this.bookingsService.confirmReschedule(userId, bookingId, dto);
   }
 }

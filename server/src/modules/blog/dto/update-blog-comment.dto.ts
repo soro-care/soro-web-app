@@ -1,6 +1,6 @@
 // src/modules/blog/dto/update-blog-comment.dto.ts
 
-import { IsString, IsOptional, MinLength, MaxLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class UpdateBlogCommentDto {
   @IsOptional()

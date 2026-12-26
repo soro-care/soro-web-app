@@ -1,12 +1,6 @@
 // src/modules/echo/dto/create-echo.dto.ts
 
-import {
-  IsString,
-  IsNotEmpty,
-  IsEnum,
-  MinLength,
-  MaxLength,
-} from 'class-validator';
+import { IsEnum, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class CreateEchoDto {
   @IsString()
