@@ -1,0 +1,11 @@
+/server/
+/docs/
+/.github/
+/README.md
+**/.env*
+**/node_modules/
+**/.next/
+**/.vercel/
+**/.DS_Store
+**/*.tsbuildinfo
+**/test-results/
