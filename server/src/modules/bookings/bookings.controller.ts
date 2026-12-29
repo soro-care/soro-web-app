@@ -4,6 +4,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -38,6 +39,13 @@ import {
 @UseGuards(JwtAuthGuard)
 export class BookingsController {
   constructor(private bookingsService: BookingsService) {}
+
+  @Post(':id/join')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Open a private room for an authorized session participant' })
+  joinSession(@CurrentUser('userId') userId: string, @Param('id') bookingId: string) {
+    return this.bookingsService.getSessionRoom(userId, bookingId);
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -98,10 +106,17 @@ export class BookingsController {
       type: 'object',
       properties: {
         message: { type: 'string' },
-        bookingId: { type: 'string' },
-        meetingLink: { type: 'string' },
-        price: { type: 'number' },
-        paymentRequired: { type: 'boolean' },
+        data: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            date: { type: 'string', format: 'date-time' },
+            startTime: { type: 'string' },
+            endTime: { type: 'string' },
+            status: { type: 'string' },
+            modality: { type: 'string' },
+          },
+        },
       },
     },
   })

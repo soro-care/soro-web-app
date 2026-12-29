@@ -20,7 +20,11 @@ async function bootstrap() {
       'Complete API documentation for SORO - mental health support platform with booking, PSN training, anonymous stories, and more.',
     )
     .setVersion('1.0')
-    .setContact('SORO Support', 'https://soro.care', 'support@soro.care')
+    .setContact(
+      'SORO Support',
+      process.env.FRONTEND_URL || 'https://sorocare.com',
+      'support@sorocare.com',
+    )
     .setLicense('MIT', 'https://opensource.org/licenses/MIT')
     .addBearerAuth(
       { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', in: 'header' },
@@ -50,7 +54,7 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document, {
     customSiteTitle: 'SORO API Documentation',
-    customfavIcon: 'https://soro.care/favicon.ico',
+    customfavIcon: `${(process.env.FRONTEND_URL || 'https://sorocare.com').replace(/\/$/, '')}/favicon.ico`,
     customCss: '.swagger-ui .topbar { display: none }',
     swaggerOptions: {
       persistAuthorization: true,

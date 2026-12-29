@@ -27,7 +27,7 @@ export function Footer() {
                   { label: 'Home', href: '/' },
                   { label: 'About us', href: '/about' },
                   { label: 'Soro Drops', href: '/drops' },
-                  { label: 'Support', href: '/support' },
+                  { label: 'Contact', href: '/contact' },
                 ].map((item) => (
                   <li key={item.href}>
                     <Link
@@ -59,8 +59,8 @@ export function Footer() {
                   </Link>
                 </li>
                 <li>
-                  <a className="inline-block break-all py-1" href="mailto:hello@soro.care">
-                    hello@soro.care
+                  <a className="inline-block break-all py-1" href="mailto:hello@sorocare.com">
+                    hello@sorocare.com
                   </a>
                 </li>
               </ul>

@@ -73,13 +73,12 @@ export default function AboutPage() {
                 transition={{ duration: 0.8 }}
                 className="w-full lg:w-1/2 relative"
               >
-                <div className="relative aspect-[4/5] w-full rounded-3xl overflow-hidden shadow-2xl">
-                  <div className="absolute inset-0 bg-gray-200 dark:bg-[#0a1536]" />
+                <div className="relative aspect-[5/4] w-full rounded-3xl overflow-hidden shadow-2xl">
                   <Image
-                    src="/about-community.jpg"
-                    alt="Hands reaching upward against a calm blue background"
+                    src="/app-previews/about-care.webp"
+                    alt="Young adults in a supportive conversation"
                     fill
-                    className="object-cover opacity-90 mix-blend-multiply dark:mix-blend-normal"
+                    className="object-cover object-center"
                     sizes="(max-width: 1024px) 100vw, 50vw"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />

@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import './fonts.css';
 import './globals.css';
 import { Providers } from './providers';
+import { SITE_URL } from '@/lib/seo';
 
 // Industry Standard SEO
 export const metadata: Metadata = {
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
   description:
     'Your trusted companion for mental wellness. Connect with certified professionals, access self-help tools, and join a supportive community.',
   manifest: '/manifest.json',
-  metadataBase: new URL('https://soro.care'), // Replace with your actual domain
+  metadataBase: new URL(SITE_URL),
   openGraph: {
     type: 'website',
     locale: 'en_US',

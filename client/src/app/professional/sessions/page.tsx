@@ -17,10 +17,19 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 import { apiClient } from '@/lib/api/client';
 import { bookingsAPI, type Booking as APIBooking } from '@/lib/api/bookings';
 import { toast } from 'sonner';
+import Link from 'next/link';
 
 // ─── Design tokens ─────────────────────────────────────────────────────────
 const gc =
@@ -68,6 +77,140 @@ const statusMeta: Record<Status, { label: string; pill: string }> = {
     pill: 'bg-red-100 dark:bg-red-500/15 text-red-600 dark:text-red-400',
   },
 };
+
+type WeeklyAvailability = {
+  day: string;
+  available: boolean;
+  slots: Array<{ startTime: string; endTime: string }>;
+};
+
+function RescheduleDialog({
+  session,
+  onClose,
+  onSaved,
+}: {
+  session: Session;
+  onClose: () => void;
+  onSaved: (date: string, start: string, end: string) => void;
+}) {
+  const [days, setDays] = useState<WeeklyAvailability[]>([]);
+  const [date, setDate] = useState('');
+  const [slot, setSlot] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .get<{ data: WeeklyAvailability[] }>('/availability')
+      .then(({ data }) => {
+        if (active) setDays(data.data);
+      })
+      .catch(() => {
+        if (active) setError('Could not load your availability. Close and try again.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const day = date
+    ? new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(
+        new Date(`${date}T12:00:00Z`),
+      )
+    : '';
+  const slots = days.find((d) => d.day === day && d.available)?.slots ?? [];
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    const selected = slots.find((s) => `${s.startTime}/${s.endTime}` === slot);
+    if (!selected || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      await bookingsAPI.rescheduleBooking(session.id, {
+        newDate: date,
+        newStartTime: selected.startTime,
+        newEndTime: selected.endTime,
+      });
+      onSaved(date, selected.startTime, selected.endTime);
+      onClose();
+      toast.success('New time sent to the client for confirmation.');
+    } catch {
+      setError('Could not change the time. The slot may be booked or in the past.');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose();
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Reschedule session</DialogTitle>
+          <DialogDescription>
+            Propose a new time for {session.name}. Times are in WAT.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={save} className="space-y-4">
+          <label className="block text-sm font-medium">
+            Date
+            <input
+              type="date"
+              required
+              value={date}
+              disabled={saving}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setSlot('');
+                setError('');
+              }}
+              className="mt-2 block w-full rounded-xl border bg-background p-3"
+            />
+          </label>
+          <label className="block text-sm font-medium">
+            Available time
+            <select
+              required
+              value={slot}
+              disabled={!date || loading || saving}
+              onChange={(e) => setSlot(e.target.value)}
+              className="mt-2 block w-full rounded-xl border bg-background p-3"
+            >
+              <option value="">{loading ? 'Loading…' : 'Choose a time'}</option>
+              {slots.map((s) => (
+                <option key={`${s.startTime}/${s.endTime}`} value={`${s.startTime}/${s.endTime}`}>
+                  {s.startTime} – {s.endTime}
+                </option>
+              ))}
+            </select>
+          </label>
+          {date && !loading && !slots.length && (
+            <p className="text-sm">No times offered on this day.</p>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-red-600">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <button
+              disabled={!slot || saving}
+              className="rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Propose time'}
+            </button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 // ─── Notes modal ────────────────────────────────────────────────────────────
 function NotesModal({
@@ -167,12 +310,14 @@ function SessionCard({
   onDecline,
   onComplete,
   onNotes,
+  onReschedule,
 }: {
   s: Session;
   onAccept: () => void;
   onDecline: () => void;
   onComplete: () => void;
   onNotes: () => void;
+  onReschedule: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -265,10 +410,15 @@ function SessionCard({
 
             {s.status === 'Confirmed' && (
               <>
-                <button className="flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-full shadow-sm shadow-primary/25 hover:bg-primary-600 active:scale-95 transition-all">
+                <Link
+                  href={`/session-room/${encodeURIComponent(s.id)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-full shadow-sm shadow-primary/25 hover:bg-primary-600 active:scale-95 transition-all"
+                >
                   <Video className="w-3.5 h-3.5" />
                   Join Session
-                </button>
+                </Link>
 
                 <button
                   onClick={onComplete}
@@ -314,15 +464,37 @@ function SessionCard({
                   exit={{ opacity: 0, scale: 0.92 }}
                   className={`absolute right-0 top-9 w-40 rounded-2xl shadow-xl z-50 overflow-hidden ${gc}`}
                 >
-                  {['View Details', 'Copy Meeting Link'].map((item) => (
+                  {s.status === 'Confirmed' && (
                     <button
-                      key={item}
-                      onClick={() => setMenuOpen(false)}
-                      className="w-full text-left px-4 py-3 text-xs font-semibold text-foreground hover:bg-primary/5 transition-colors border-b border-[#E4EBF5] dark:border-white/5 last:border-0"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onReschedule();
+                      }}
+                      className="w-full border-b border-primary/10 px-4 py-3 text-left text-xs font-semibold hover:bg-primary/5"
                     >
-                      {item}
+                      Reschedule
                     </button>
-                  ))}
+                  )}
+                  {s.status === 'Confirmed' &&
+                    ['Copy session page link'].map((item) => (
+                      <button
+                        key={item}
+                        onClick={async () => {
+                          setMenuOpen(false);
+                          try {
+                            await navigator.clipboard.writeText(
+                              `${window.location.origin}/session-room/${encodeURIComponent(s.id)}`,
+                            );
+                            toast.success('Session page link copied');
+                          } catch {
+                            toast.error('Could not copy the link');
+                          }
+                        }}
+                        className="w-full text-left px-4 py-3 text-xs font-semibold text-foreground hover:bg-primary/5 transition-colors border-b border-[#E4EBF5] dark:border-white/5 last:border-0"
+                      >
+                        {item}
+                      </button>
+                    ))}
 
                   {s.status !== 'Cancelled' && (
                     <button
@@ -353,6 +525,7 @@ export default function ProfessionalSessionsPage() {
   const [filter, setFilter] = useState<Filter_>('all');
   const [search, setSearch] = useState('');
   const [notesSession, setNotesSession] = useState<Session | null>(null);
+  const [rescheduleSession, setRescheduleSession] = useState<Session | null>(null);
 
   // ─── Load sessions ───────────────────────────────────────
   useEffect(() => {
@@ -441,6 +614,7 @@ export default function ProfessionalSessionsPage() {
     { v: 'all', label: 'All' },
     { v: 'Pending', label: 'Pending' },
     { v: 'Confirmed', label: 'Confirmed' },
+    { v: 'Rescheduled', label: 'Changes' },
     { v: 'Completed', label: 'Completed' },
     { v: 'Cancelled', label: 'Cancelled' },
   ];
@@ -546,6 +720,7 @@ export default function ProfessionalSessionsPage() {
               onAccept={() => updateStatus(s.id, 'Confirmed')}
               onDecline={() => updateStatus(s.id, 'Cancelled')}
               onComplete={() => updateStatus(s.id, 'Completed')}
+              onReschedule={() => setRescheduleSession(s)}
               onNotes={() => {
                 void apiClient
                   .get<{ notes: string }>(`/professional/bookings/${s.id}/notes`)
@@ -555,6 +730,27 @@ export default function ProfessionalSessionsPage() {
             />
           ))}
         </div>
+      )}
+      {rescheduleSession && (
+        <RescheduleDialog
+          session={rescheduleSession}
+          onClose={() => setRescheduleSession(null)}
+          onSaved={(date, start, end) => {
+            const label = new Intl.DateTimeFormat('en-GB', {
+              weekday: 'short',
+              day: 'numeric',
+              month: 'short',
+              timeZone: 'UTC',
+            }).format(new Date(`${date}T00:00:00Z`));
+            setSessions((items) =>
+              items.map((item) =>
+                item.id === rescheduleSession.id
+                  ? { ...item, status: 'Rescheduled', date: label, time: `${start} – ${end}` }
+                  : item,
+              ),
+            );
+          }}
+        />
       )}
 
       {/* Notes Modal */}

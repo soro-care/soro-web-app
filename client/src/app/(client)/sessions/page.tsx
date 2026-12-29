@@ -369,11 +369,10 @@ export default function SessionsPage() {
                     {selected.notes}
                   </p>
                 )}
-                {selected.status === 'Confirmed' &&
-                  selected.meetingLink?.startsWith('https://') && (
+                {selected.status === 'Confirmed' && (
                     <a
                       className="experience-button"
-                      href={selected.meetingLink}
+                      href={`/session-room/${encodeURIComponent(selected.id)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                     >

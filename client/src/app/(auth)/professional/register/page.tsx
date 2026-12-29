@@ -113,8 +113,8 @@ export default function ProfessionalRegisterPage() {
         <p className="text-sm text-amber-800 dark:text-amber-200">
           <strong>Pre-authorization required.</strong> Your email must be approved by an admin
           before registration. Contact{' '}
-          <a href="mailto:admin@soro.care" className="underline font-medium">
-            admin@soro.care
+          <a href="mailto:admin@sorocare.com" className="underline font-medium">
+            admin@sorocare.com
           </a>{' '}
           if you haven&apos;t been approved.
         </p>

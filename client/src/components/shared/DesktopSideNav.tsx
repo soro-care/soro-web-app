@@ -52,7 +52,7 @@ export function DesktopSideNav({ user }: { user: { name: string; avatar?: string
           My profile
         </Link>
         <Link
-          href="/support"
+          href="/help"
           className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm hover:bg-primary/5"
         >
           <HelpCircle size={18} />

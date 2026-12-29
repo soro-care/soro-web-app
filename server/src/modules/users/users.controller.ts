@@ -18,6 +18,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -435,6 +436,7 @@ export class UsersController {
   }
 
   @Post('contact')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @ApiOperation({
     summary: 'Submit contact form',
     description: 'Submit contact form to platform support',
@@ -442,7 +444,7 @@ export class UsersController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['name', 'email', 'subject', 'message'],
+      required: ['name', 'email', 'message'],
       properties: {
         name: {
           type: 'string',
@@ -453,37 +455,32 @@ export class UsersController {
           format: 'email',
           example: 'john@example.com',
         },
-        subject: {
-          type: 'string',
-          example: 'General Inquiry',
-        },
         message: {
           type: 'string',
           minLength: 10,
           maxLength: 2000,
           example: 'I have a question about...',
         },
-        category: {
+        purpose: {
           type: 'string',
-          enum: ['general', 'support', 'feedback', 'business', 'other'],
-          example: 'general',
+          enum: ['support', 'enquiry', 'partnership'],
+          example: 'support',
         },
-        userId: {
+        organization: {
           type: 'string',
-          example: 'user_123abc',
+          maxLength: 150,
         },
       },
     },
   })
   @ApiResponse({
-    status: 200,
+    status: 201,
     description: 'Contact form submitted successfully',
     schema: {
       type: 'object',
       properties: {
         message: { type: 'string' },
         ticketId: { type: 'string' },
-        estimatedResponseTime: { type: 'string' },
       },
     },
   })

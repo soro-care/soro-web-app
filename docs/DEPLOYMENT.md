@@ -23,6 +23,9 @@ Connect the Git repository with `main` as the production branch. Set preview API
 
 ## Domain
 
-Once the domain is renewed or purchased, add the web domain in Vercel's project settings. Apply the DNS records shown by Vercel at the registrar and wait for verification. An API subdomain can be added to Fly with its certificate and DNS instructions. If the API URL changes, update `NEXT_PUBLIC_API_URL` and redeploy the frontend. Update `FRONTEND_URL` and `ALLOWED_ORIGINS` on Fly to match the web origin. Keep the platform URLs available during the transition.
+Add `sorocare.com` to the Vercel project and apply the DNS records shown by Vercel at the registrar. Wait for verification and HTTPS. Set `NEXT_PUBLIC_APP_URL=https://sorocare.com` and rebuild. An API subdomain can be added to Fly with its certificate and DNS instructions. If the API URL changes, update `NEXT_PUBLIC_API_URL` and redeploy the frontend. Update `FRONTEND_URL` and `ALLOWED_ORIGINS` on Fly to match the web origin. Keep the platform URLs available during the transition.
+
+See [Sessions, contact and email](SESSION-AND-CONTACT-SETUP.md) for the calling
+provider, email verification and release checks.
 
 Never commit environment files or secret values. Set them in the respective service dashboards or secret stores.

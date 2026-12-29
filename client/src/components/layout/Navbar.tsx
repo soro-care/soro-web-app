@@ -18,7 +18,7 @@ const links = [
   { label: 'Home', href: '/' },
   { label: 'About', href: '/about' },
   { label: 'Soro Drops', href: '/drops' },
-  { label: 'Support', href: '/support' },
+  { label: 'Contact', href: '/contact' },
 ];
 export function Navbar() {
   const [open, setOpen] = useState(false);
