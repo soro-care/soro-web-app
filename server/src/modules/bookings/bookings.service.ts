@@ -20,6 +20,13 @@ import {
 } from './dto';
 import { MeetingGeneratorService } from './utils/meeting-generator.service';
 
+function withoutRoomLinks<
+  T extends { meetingLink?: string | null; meetingPassword?: string | null },
+>(booking: T) {
+  const { meetingLink: _link, meetingPassword: _password, ...details } = booking;
+  return details;
+}
+
 @Injectable()
 export class BookingsService {
   constructor(
@@ -188,17 +195,28 @@ export class BookingsService {
     }
 
     // Generate meeting link
-    const meetingRoom = this.meetingGenerator.generateSimpleMeetingRoom();
+    const meetingRoom = await this.meetingGenerator.createRoom(booking.date, booking.endTime);
 
     // Update booking
-    const updatedBooking = await this.prisma.booking.update({
-      where: { id: bookingId, status: booking.status },
-      data: {
-        status: 'Confirmed',
-        meetingLink: meetingRoom.join_url,
-        meetingPassword: meetingRoom.password,
-      },
-    });
+    const updatedBooking = await this.prisma
+      .$transaction(async (tx) => {
+        const updated = await tx.booking.update({
+          where: { id: bookingId, status: booking.status },
+          data: { status: 'Confirmed', meetingLink: meetingRoom.joinUrl, meetingPassword: null },
+        });
+        await tx.meetingCredential.create({
+          data: {
+            bookingId,
+            meetingId: meetingRoom.id,
+            hostUrlEncrypted: meetingRoom.hostUrlEncrypted,
+          },
+        });
+        return updated;
+      })
+      .catch(async (error: unknown) => {
+        await this.meetingGenerator.removeRoom(meetingRoom.id);
+        throw error;
+      });
 
     // Create notifications
     await Promise.all([
@@ -227,11 +245,11 @@ export class BookingsService {
     ]);
 
     // Send confirmation emails
-    await this.sendBookingConfirmationEmails(booking, meetingRoom);
+    await this.sendBookingConfirmationEmails(booking);
 
     return {
       message: 'Booking confirmed successfully',
-      data: updatedBooking,
+      data: withoutRoomLinks(updatedBooking),
     };
   }
 
@@ -283,13 +301,21 @@ export class BookingsService {
     }
 
     // Update booking
-    const updatedBooking = await this.prisma.booking.update({
-      where: { id: bookingId, status: booking.status },
-      data: {
-        status: 'Cancelled',
-        cancellationReason: dto?.cancellationReason,
-      },
+    const { updatedBooking, oldRoomId } = await this.prisma.$transaction(async (tx) => {
+      const updatedBooking = await tx.booking.update({
+        where: { id: bookingId, status: booking.status },
+        data: {
+          status: 'Cancelled',
+          cancellationReason: dto?.cancellationReason,
+          meetingLink: null,
+          meetingPassword: null,
+        },
+      });
+      const credential = await tx.meetingCredential.findUnique({ where: { bookingId } });
+      await tx.meetingCredential.deleteMany({ where: { bookingId } });
+      return { updatedBooking, oldRoomId: credential?.meetingId };
     });
+    if (oldRoomId) await this.meetingGenerator.removeRoom(oldRoomId);
 
     // Create notifications
     await Promise.all([
@@ -322,7 +348,7 @@ export class BookingsService {
 
     return {
       message: 'Booking cancelled successfully',
-      data: updatedBooking,
+      data: withoutRoomLinks(updatedBooking),
     };
   }
 
@@ -357,10 +383,16 @@ export class BookingsService {
       throw new BadRequestException(`Cannot complete booking with status ${booking.status}`);
     }
 
-    const updatedBooking = await this.prisma.booking.update({
-      where: { id: bookingId, status: booking.status },
-      data: { status: 'Completed' },
+    const { updatedBooking, roomId } = await this.prisma.$transaction(async (tx) => {
+      const updatedBooking = await tx.booking.update({
+        where: { id: bookingId, status: booking.status },
+        data: { status: 'Completed', meetingLink: null, meetingPassword: null },
+      });
+      const credential = await tx.meetingCredential.findUnique({ where: { bookingId } });
+      await tx.meetingCredential.deleteMany({ where: { bookingId } });
+      return { updatedBooking, roomId: credential?.meetingId };
     });
+    if (roomId) await this.meetingGenerator.removeRoom(roomId);
 
     await Promise.all(
       [booking.user.email, booking.professional.email].map((email) =>
@@ -373,7 +405,7 @@ export class BookingsService {
     );
     return {
       message: 'Booking completed successfully',
-      data: updatedBooking,
+      data: withoutRoomLinks(updatedBooking),
     };
   }
 
@@ -418,7 +450,7 @@ export class BookingsService {
 
     const newDate = bookingDate(dto.newDate);
     // Update booking
-    const updatedBooking = await this.prisma.$transaction(async (tx) => {
+    const { updatedBooking, oldRoomId } = await this.prisma.$transaction(async (tx) => {
       await reserveSlot(
         tx,
         professionalId,
@@ -429,17 +461,23 @@ export class BookingsService {
         dto.newEndTime,
         bookingId,
       );
-      return tx.booking.update({
+      const updatedBooking = await tx.booking.update({
         where: { id: bookingId, status: booking.status },
         data: {
           date: newDate,
           startTime: dto.newStartTime,
           endTime: dto.newEndTime,
           status: 'Rescheduled',
+          meetingLink: null,
+          meetingPassword: null,
           cancellationReason: dto.reason || 'Rescheduled to new time',
         },
       });
+      const credential = await tx.meetingCredential.findUnique({ where: { bookingId } });
+      await tx.meetingCredential.deleteMany({ where: { bookingId } });
+      return { updatedBooking, oldRoomId: credential?.meetingId };
     });
+    if (oldRoomId) await this.meetingGenerator.removeRoom(oldRoomId);
 
     // Create notification
     await this.prisma.notification.create({
@@ -463,7 +501,7 @@ export class BookingsService {
     );
     return {
       message: 'Booking rescheduled successfully',
-      data: updatedBooking,
+      data: withoutRoomLinks(updatedBooking),
     };
   }
 
@@ -485,45 +523,61 @@ export class BookingsService {
     if (booking.status !== 'Rescheduled')
       throw new BadRequestException('This appointment has no pending time change');
 
-    const meeting = dto.accept ? this.meetingGenerator.generateSimpleMeetingRoom() : undefined;
+    const meeting = dto.accept
+      ? await this.meetingGenerator.createRoom(booking.date, booking.endTime)
+      : undefined;
     const status = dto.accept ? 'Confirmed' : 'Cancelled';
-    const updated = await this.prisma.$transaction(async (tx) => {
-      if (dto.accept) {
-        await reserveSlot(
-          tx,
-          booking.professional.id,
-          booking.counselorPseudonymousId,
-          booking.userPseudonymousId,
-          booking.date,
-          booking.startTime,
-          booking.endTime,
-          booking.id,
-        );
-      }
-      const result = await tx.booking.update({
-        where: { id: booking.id, status: 'Rescheduled' },
-        data: {
-          status,
-          meetingLink: meeting?.join_url ?? null,
-          meetingPassword: meeting?.password ?? null,
-          cancellationReason: dto.accept
-            ? null
-            : dto.rejectionReason?.trim() || 'Client declined the proposed time',
-        },
+    const updated = await this.prisma
+      .$transaction(async (tx) => {
+        if (dto.accept) {
+          await reserveSlot(
+            tx,
+            booking.professional.id,
+            booking.counselorPseudonymousId,
+            booking.userPseudonymousId,
+            booking.date,
+            booking.startTime,
+            booking.endTime,
+            booking.id,
+          );
+        }
+        const result = await tx.booking.update({
+          where: { id: booking.id, status: 'Rescheduled' },
+          data: {
+            status,
+            meetingLink: meeting?.joinUrl ?? null,
+            meetingPassword: null,
+            cancellationReason: dto.accept
+              ? null
+              : dto.rejectionReason?.trim() || 'Client declined the proposed time',
+          },
+        });
+        if (meeting) {
+          await tx.meetingCredential.create({
+            data: {
+              bookingId: booking.id,
+              meetingId: meeting.id,
+              hostUrlEncrypted: meeting.hostUrlEncrypted,
+            },
+          });
+        }
+        await tx.notification.createMany({
+          data: [booking.user.id, booking.professional.id].map((recipient) => ({
+            recipient,
+            sender: userId,
+            booking: booking.id,
+            type: dto.accept ? 'BookingConfirmed' : 'BookingCancelled',
+            message: dto.accept
+              ? 'The proposed appointment time has been accepted'
+              : 'The proposed appointment time was declined. The appointment is cancelled',
+          })),
+        });
+        return result;
+      })
+      .catch(async (error: unknown) => {
+        if (meeting) await this.meetingGenerator.removeRoom(meeting.id);
+        throw error;
       });
-      await tx.notification.createMany({
-        data: [booking.user.id, booking.professional.id].map((recipient) => ({
-          recipient,
-          sender: userId,
-          booking: booking.id,
-          type: dto.accept ? 'BookingConfirmed' : 'BookingCancelled',
-          message: dto.accept
-            ? 'The proposed appointment time has been accepted'
-            : 'The proposed appointment time was declined. The appointment is cancelled',
-        })),
-      });
-      return result;
-    });
     await Promise.all(
       [booking.user.email, booking.professional.email].map((email) =>
         this.emailService.sendEmail(
@@ -533,7 +587,11 @@ export class BookingsService {
         ),
       ),
     );
-    return { message: 'Time change response saved', bookingStatus: status, data: updated };
+    return {
+      message: 'Time change response saved',
+      bookingStatus: status,
+      data: withoutRoomLinks(updated),
+    };
   }
 
   async getBookings(userId: string, userRole: string, query: GetBookingsQueryDto) {
@@ -602,7 +660,7 @@ export class BookingsService {
 
     return {
       message: 'Bookings retrieved successfully',
-      data: bookings,
+      data: bookings.map(withoutRoomLinks),
       pagination: {
         page,
         limit,
@@ -654,7 +712,63 @@ export class BookingsService {
 
     return {
       message: 'Booking details retrieved successfully',
-      data: booking,
+      data: withoutRoomLinks(booking),
+    };
+  }
+
+  async getSessionRoom(userId: string, bookingId: string) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        user: { select: { id: true } },
+        professional: { select: { id: true } },
+        meetingCredential: true,
+      },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+    const isHost = booking.professional.id === userId;
+    if (!isHost && booking.user.id !== userId)
+      throw new ForbiddenException('Not authorized to join this session');
+    if (booking.status !== 'Confirmed')
+      throw new BadRequestException('This session room is not available');
+    const day = booking.date.toISOString().slice(0, 10);
+    const start = new Date(`${day}T${booking.startTime}:00+01:00`).getTime();
+    const end = new Date(`${day}T${booking.endTime}:00+01:00`).getTime();
+    if (Date.now() < start - 15 * 60000 || Date.now() > end + 15 * 60000)
+      throw new BadRequestException(
+        'The room opens 15 minutes before the session and closes 15 minutes after.',
+      );
+    // Older confirmed bookings used public room links. Replace them on first join.
+    if (!booking.meetingCredential || !booking.meetingLink) {
+      const room = await this.meetingGenerator.createRoom(booking.date, booking.endTime);
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const changed = await tx.booking.updateMany({
+            where: {
+              id: bookingId,
+              status: 'Confirmed',
+              date: booking.date,
+              startTime: booking.startTime,
+              endTime: booking.endTime,
+              meetingCredential: { is: null },
+            },
+            data: { meetingLink: room.joinUrl, meetingPassword: null },
+          });
+          if (!changed.count) throw new BadRequestException('Session changed. Please try again.');
+          await tx.meetingCredential.create({
+            data: { bookingId, meetingId: room.id, hostUrlEncrypted: room.hostUrlEncrypted },
+          });
+        });
+      } catch (error) {
+        await this.meetingGenerator.removeRoom(room.id);
+        throw error;
+      }
+      return { url: isHost ? this.meetingGenerator.hostUrl(room.hostUrlEncrypted) : room.joinUrl };
+    }
+    return {
+      url: isHost
+        ? this.meetingGenerator.hostUrl(booking.meetingCredential.hostUrlEncrypted)
+        : booking.meetingLink,
     };
   }
 
@@ -694,10 +808,10 @@ export class BookingsService {
     await this.emailService.sendEmail(professionalEmail, 'New Booking Request - Soro', html);
   }
 
-  private async sendBookingConfirmationEmails(
-    booking: { user: { email: string }; professional: { email: string } },
-    meetingRoom: { join_url: string },
-  ) {
+  private async sendBookingConfirmationEmails(booking: {
+    user: { email: string };
+    professional: { email: string };
+  }) {
     await Promise.all(
       [booking.user.email, booking.professional.email].map((email) =>
         this.emailService.sendEmail(
@@ -707,7 +821,6 @@ export class BookingsService {
         ),
       ),
     );
-    void meetingRoom;
   }
 
   private async sendBookingCancellationEmails(

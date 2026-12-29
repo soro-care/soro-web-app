@@ -4,6 +4,7 @@ const protectedRoutes = [
   '/corner',
   '/tools',
   '/sessions',
+  '/session-room',
   '/help',
   '/safespace',
   '/echoes',
