@@ -12,6 +12,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { EmailService } from '../src/modules/email/email.service';
+import { MeetingGeneratorService } from '../src/modules/bookings/utils/meeting-generator.service';
 import { configureApp } from '../src/common/configure-app';
 import { randomUUID } from 'node:crypto';
 
@@ -48,6 +49,18 @@ describe('Database-backed frontend API contracts', () => {
     // Keep one HTTP listener for the suite; avoid per-request ephemeral socket races.
     await app.listen(0, '127.0.0.1');
     db = app.get(PrismaService);
+    const meetings = app.get(MeetingGeneratorService);
+    const encryption = app.get(EncryptionService);
+    jest.spyOn(meetings, 'createRoom').mockImplementation(async () => {
+      const id = randomUUID();
+      const joinUrl = `https://soro.whereby.com/${id}`;
+      return {
+        id,
+        joinUrl,
+        hostUrlEncrypted: encryption.encrypt(`${joinUrl}?roomKey=test-host`),
+      };
+    });
+    jest.spyOn(meetings, 'removeRoom').mockResolvedValue(undefined);
     jest
       .spyOn(app.get(EmailService), 'sendEmail')
       .mockImplementation(async (_to, _subject, html) => {
