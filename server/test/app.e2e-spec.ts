@@ -250,7 +250,10 @@ describe('Database-backed frontend API contracts', () => {
       accept: true,
     }).expect(200);
     expect(accepted.body.bookingStatus).toBe('Confirmed');
-    expect(accepted.body.data.meetingLink).toMatch(/^https:\/\//);
+    expect(accepted.body.data).not.toHaveProperty('meetingLink');
+    expect(accepted.body.data).not.toHaveProperty('meetingPassword');
+    const credential = await db.meetingCredential.findUniqueOrThrow({ where: { bookingId } });
+    expect(credential.hostUrlEncrypted).not.toContain('test-host');
     await put(`/bookings/${bookingId}/confirm-reschedule`, { accept: true }).expect(400);
     await put(
       `/bookings/${bookingId}/reschedule`,
@@ -262,7 +265,8 @@ describe('Database-backed frontend API contracts', () => {
       rejectionReason: 'The new time does not work for me',
     }).expect(200);
     expect(declined.body.bookingStatus).toBe('Cancelled');
-    expect(declined.body.data.meetingLink).toBeNull();
+    expect(declined.body.data).not.toHaveProperty('meetingLink');
+    expect(await db.meetingCredential.findUnique({ where: { bookingId } })).toBeNull();
   });
   it('persists support tickets and restricts the support inbox to admins', async () => {
     const result = await post('/users/contact', {
