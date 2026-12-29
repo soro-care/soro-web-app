@@ -18,7 +18,7 @@ interface SEOProps {
 }
 
 const SITE_NAME = 'SORO - Mental Health Support Platform';
-const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://soro.care';
+export const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://sorocare.com').replace(/\/$/, '');
 const DEFAULT_IMAGE = `${SITE_URL}/og-image.png`;
 
 export function generateSEO({

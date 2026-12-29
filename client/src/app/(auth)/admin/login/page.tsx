@@ -78,7 +78,7 @@ export default function AdminLoginPage() {
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="admin@soro.care"
+            placeholder="admin@sorocare.com"
             className={errors.email ? 'border-red-500' : ''}
             {...register('email')}
             disabled={isLoading}

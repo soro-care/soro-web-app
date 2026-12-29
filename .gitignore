@@ -18,3 +18,4 @@ build
 
 # Secrets
 server/config/google-service-account.json
+.vercel

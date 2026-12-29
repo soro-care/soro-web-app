@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/seo';
 import { ShareDropButton } from '@/components/blog/ShareDropButton';
 import { CommentsSection } from '@/components/blog/CommentsSection';
 import { UnauthenticatedLayout } from '@/components/layout/UnauthenticatedLayout';
@@ -127,12 +128,12 @@ export default async function DropDetailPage({ params }: { params: Promise<{ slu
                 {
                   icon: Twitter,
                   label: 'Twitter',
-                  href: `https://twitter.com/intent/tweet?url=${encodeURIComponent(`https://soro.care/drops/${post.slug}`)}&text=${encodeURIComponent(post.title)}`,
+                  href: `https://twitter.com/intent/tweet?url=${encodeURIComponent(`${SITE_URL}/drops/${post.slug}`)}&text=${encodeURIComponent(post.title)}`,
                 },
                 {
                   icon: Linkedin,
                   label: 'LinkedIn',
-                  href: `https://linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(`https://soro.care/drops/${post.slug}`)}`,
+                  href: `https://linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(`${SITE_URL}/drops/${post.slug}`)}`,
                 },
               ].map(({ icon: Icon, label, href }) => (
                 <a

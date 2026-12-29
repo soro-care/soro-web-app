@@ -11,28 +11,32 @@ const features = [
     title: 'Therapy on Your Terms',
     description:
       'Book sessions when it works for you. Our professionals are ready to support you on your schedule.',
-    mockImg: '/feature-care.svg',
+    mockImg: '/app-previews/booking.webp',
+    imageHeight: 1323,
   },
   {
     id: 2,
     title: 'Self-Help Tools',
     description:
       'Access reflective journals, mood trackers, and guided prompts designed to help you navigate your emotions.',
-    mockImg: '/feature-reflect.svg',
+    mockImg: '/app-previews/tools.webp',
+    imageHeight: 1286,
   },
   {
     id: 3,
     title: 'A Space to Pause',
     description:
       'Find a little room to breathe, explore support, and take the next step at your own pace.',
-    mockImg: '/feature-corner.svg',
+    mockImg: '/app-previews/pause.webp',
+    imageHeight: 1240,
   },
   {
     id: 4,
     title: 'Trusted Care',
     description:
       'Connect with trained peer supporters who understand the pressures of medical school.',
-    mockImg: '/feature-community.svg',
+    mockImg: '/app-previews/care.webp',
+    imageHeight: 1240,
   },
 ];
 
@@ -110,19 +114,15 @@ export function FeaturesSection() {
 
                     <div id={`feature-${item.id}`} hidden={!isActive} className="mt-4">
                       <p className="mb-2 text-sm leading-6 text-foreground/70 sm:text-base">
-                          {item.description}
+                        {item.description}
                       </p>
 
-                      <div className="mx-auto mt-5 w-full max-w-sm rounded-2xl border border-primary/10 bg-primary/[0.035] p-2 dark:bg-white/[0.025] sm:max-w-md lg:hidden">
-                        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl">
-                          <Image
-                            src={item.mockImg}
-                            alt={`${item.title} mobile app screen preview`}
-                            fill
-                            className="object-contain"
-                            sizes="(max-width: 1023px) 85vw, 400px"
-                          />
-                        </div>
+                      <div className="mt-5 flex justify-center lg:hidden">
+                        <AppPreview
+                          src={item.mockImg}
+                          title={item.title}
+                          height={item.imageHeight}
+                        />
                       </div>
                     </div>
                   </div>
@@ -146,13 +146,10 @@ export function FeaturesSection() {
                   transition={{ duration: 0.4, ease: 'easeOut' }}
                   className="relative z-10 flex h-full w-full items-center justify-center p-8"
                 >
-                  <Image
-                    src={features[activeIndex]?.mockImg || '/feature-care.svg'}
-                    alt={features[activeIndex]?.title || 'Feature preview'}
-                    fill
-                    className="object-contain px-12 py-6 drop-shadow-2xl"
-                    sizes="(max-width: 1023px) 90vw, 520px"
-                    priority
+                  <AppPreview
+                    src={features[activeIndex].mockImg}
+                    title={features[activeIndex].title}
+                    height={features[activeIndex].imageHeight}
                   />
                 </motion.div>
               </AnimatePresence>
@@ -161,5 +158,26 @@ export function FeaturesSection() {
         </div>
       </div>
     </section>
+  );
+}
+
+function AppPreview({ src, title, height }: { src: string; title: string; height: number }) {
+  return (
+    <div className="relative w-[min(65vw,260px)] rounded-[2.6rem] border-[3px] border-[#344b63] bg-[#101c2a] px-1.5 pb-2 pt-4 shadow-[0_22px_55px_#163b6540] sm:rounded-[3rem]">
+      <div className="overflow-hidden rounded-[2rem] bg-[#e9f0f8]">
+        <Image
+          src={src}
+          alt={`${title} in the Soro app`}
+          width={720}
+          height={height}
+          className="block h-auto w-full"
+          sizes="260px"
+        />
+      </div>
+      <span
+        aria-hidden="true"
+        className="absolute left-1/2 top-1.5 h-1.5 w-10 -translate-x-1/2 rounded-full bg-[#344b63]"
+      />
+    </div>
   );
 }

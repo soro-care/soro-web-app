@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { clientNavigation } from '@/lib/navigation';
 import { useAuthStore } from '@/lib/stores/authStore';
-import { BookOpen, HelpCircle, LogOut, User } from 'lucide-react';
+import { HelpCircle, LogOut, User } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 interface SideDrawerProps {
@@ -36,8 +36,7 @@ export function SideDrawer({ isOpen, onClose, user }: SideDrawerProps) {
           {[
             ...clientNavigation,
             { href: '/profile', label: 'My profile', icon: User },
-            { href: '/drops', label: 'Soro Drops', icon: BookOpen },
-            { href: '/support', label: 'Help & support', icon: HelpCircle },
+            { href: '/help', label: 'Help & support', icon: HelpCircle },
           ].map(({ href, label, icon: Icon }) => (
             <Link
               key={href}

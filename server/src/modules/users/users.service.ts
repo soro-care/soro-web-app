@@ -6,6 +6,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   NotImplementedException,
 } from '@nestjs/common';
@@ -16,6 +17,8 @@ import { ContactFormDto, GetUsersQueryDto, UpdateUserDto, UpdateUsernameDto } fr
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     private prisma: PrismaService,
     private encryption: EncryptionService,
@@ -380,18 +383,24 @@ export class UsersService {
         encryptedMessage: this.encryption.encrypt(dto.message),
       },
     });
-    await this.emailService.sendEmail(
-      (dto.purpose === 'partnership' ? process.env.PARTNERSHIP_EMAIL : process.env.SUPPORT_EMAIL) ||
-        process.env.SUPPORT_EMAIL ||
-        'support@soro.care',
-      `New Soro ${dto.purpose || 'support'} request`,
-      `<p>A support request has been saved. Ticket reference: ${ticket.id}. Sign in to review it.</p>`,
-    );
-    await this.emailService.sendEmail(
-      email,
-      'We received your message — Soro',
-      `<p>Thank you for getting in touch. Your reference is ${ticket.id}.</p><p>Our team will review your message. This inbox is not an emergency service.</p>`,
-    );
+    const notifications = await Promise.allSettled([
+      this.emailService.sendEmail(
+        (dto.purpose === 'partnership'
+          ? process.env.PARTNERSHIP_EMAIL
+          : process.env.SUPPORT_EMAIL) ||
+          process.env.SUPPORT_EMAIL ||
+          'support@sorocare.com',
+        `New Soro ${dto.purpose || 'support'} request`,
+        `<p>A support request has been saved. Ticket reference: ${ticket.id}. Sign in to review it.</p>`,
+      ),
+      this.emailService.sendEmail(
+        email,
+        'We received your message — Soro',
+        `<p>Thank you for getting in touch. Your reference is ${ticket.id}.</p><p>Our team will review your message. This inbox is not an emergency service.</p>`,
+      ),
+    ]);
+    if (notifications.some((result) => result.status === 'rejected'))
+      this.logger.error(`Could not queue all notifications for support ticket ${ticket.id}`);
     return { message: 'Your support request has been saved', ticketId: ticket.id };
   }
 }

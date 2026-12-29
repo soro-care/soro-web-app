@@ -23,6 +23,13 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
   private provider: string;
   private readonly fromEmail: string;
 
+  private get frontendUrl() {
+    return (this.configService.get<string>('FRONTEND_URL') || 'https://sorocare.com').replace(
+      /\/$/,
+      '',
+    );
+  }
+
   constructor(
     private configService: ConfigService,
     private readonly db: PrismaService,
@@ -33,9 +40,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
     this.fromEmail =
       this.provider === 'gmail'
         ? this.gmail.address
-        : configService.get<string>('EMAIL_FROM') || 'noreply@mail.soro.care';
-    // Resend is intentionally inactive while the sending domain is expired.
-    // Restore only with EMAIL_PROVIDER=resend after renewing and verifying the domain.
+        : configService.get<string>('EMAIL_FROM') || 'noreply@sorocare.com';
     if (this.provider === 'resend' && configService.get<string>('RESEND_API_KEY'))
       this.resend = new Resend(configService.get<string>('RESEND_API_KEY'));
     this.logger.log(`Email provider: ${this.provider}; configured: ${this.configured}`);
@@ -248,6 +253,28 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
         select: { id: true },
       });
       for (const message of pending) await this.deliver(message.id);
+      if (this.resend) {
+        const awaitingStatus = await this.db.emailDelivery.findMany({
+          where: {
+            provider: 'resend',
+            providerId: { not: null },
+            status: { in: ['Accepted', 'sent', 'delivery_delayed'] },
+            createdAt: { gte: new Date(Date.now() - 86400000) },
+            updatedAt: { lte: new Date(Date.now() - 120000) },
+          },
+          orderBy: { updatedAt: 'asc' },
+          take: 3,
+          select: { id: true },
+        });
+        for (const message of awaitingStatus) {
+          try {
+            await this.refreshDelivery(message.id);
+          } catch {
+            this.logger.warn(`Unable to check email delivery status (${message.id})`);
+          }
+          await new Promise((resolve) => setTimeout(resolve, 350));
+        }
+      }
     } catch {
       this.logger.warn('Unable to process email queue');
     } finally {
@@ -355,7 +382,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
                 </p>
               </div>
               <p style="text-align:center;margin:25px 0;">
-                <a href="https://soro.care/dashboard"
+                <a href="${this.frontendUrl}/home"
                   style="background:#2D8CFF;color:#FFF;text-decoration:none;
                          padding:12px 24px;border-radius:4px;font-weight:bold;">
                   Get Started
@@ -437,7 +464,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
                 If you didn't make this change, please contact us immediately.
               </p>
               <p style="text-align:center;margin:25px 0;">
-                <a href="https://soro.care/login"
+                <a href="${this.frontendUrl}/login"
                   style="background:#2D8CFF;color:#FFF;text-decoration:none;
                          padding:12px 24px;border-radius:4px;font-weight:bold;">
                   Login Now
@@ -503,7 +530,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
                 </p>
               </div>
               <p style="text-align:center;margin:25px 0;">
-                <a href="https://soro.care/dashboard"
+                <a href="${this.frontendUrl}/professional/overview"
                   style="background:#2D8CFF;color:#FFF;text-decoration:none;
                          padding:12px 24px;border-radius:4px;font-weight:bold;">
                   Go to Dashboard
@@ -627,7 +654,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
               </div>
               
               <p style="text-align:center;margin:25px 0;">
-                <a href="${process.env.FRONTEND_URL || 'https://soro.care'}/psn"
+                <a href="${this.frontendUrl}/psn"
                   style="background:#4CAF50;color:#FFF;text-decoration:none;
                          padding:12px 24px;border-radius:4px;font-weight:bold;">
                   View Your Application
@@ -746,7 +773,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
               </div>
               
               <p style="text-align:center;margin:25px 0;">
-                <a href="${process.env.FRONTEND_URL || 'https://soro.care'}/psn"
+                <a href="${this.frontendUrl}/psn"
                   style="background:#2196F3;color:#FFF;text-decoration:none;
                          padding:12px 24px;border-radius:4px;font-weight:bold;">
                   Access PSN Portal
@@ -811,7 +838,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
               </div>
               
               <p style="text-align:center;margin:25px 0;">
-                <a href="${process.env.FRONTEND_URL || 'https://soro.care'}/psn/modules"
+                <a href="${this.frontendUrl}/psn/modules"
                   style="background:#FF9800;color:#FFF;text-decoration:none;
                          padding:12px 24px;border-radius:4px;font-weight:bold;">
                   Start Module ${moduleNumber}
@@ -879,7 +906,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
               </div>
               
               <p style="text-align:center;margin:25px 0;">
-                <a href="${process.env.FRONTEND_URL || 'https://soro.care'}/psn/certificate"
+                <a href="${this.frontendUrl}/psn/certificate"
                   style="background:#9C27B0;color:#FFF;text-decoration:none;
                          padding:12px 24px;border-radius:4px;font-weight:bold;">
                   View Completion

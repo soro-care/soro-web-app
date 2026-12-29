@@ -20,8 +20,14 @@ type AvailableSlot = {
 };
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 function localDate() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Lagos',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 export function BookingForm({ onComplete }: { onComplete?: () => void }) {
   const [date, setDate] = useState(localDate);
@@ -42,7 +48,7 @@ export function BookingForm({ onComplete }: { onComplete?: () => void }) {
         params: { date, day },
       });
       return response.data.data.filter(
-        (slot) => new Date(`${date}T${slot.startTime}:00`) > new Date(),
+        (slot) => new Date(`${date}T${slot.startTime}:00+01:00`) > new Date(),
       );
     },
   });
@@ -108,7 +114,7 @@ export function BookingForm({ onComplete }: { onComplete?: () => void }) {
         />
       </div>
       <fieldset disabled={saving}>
-        <legend className="mb-3 text-sm font-semibold">Available sessions</legend>
+        <legend className="mb-3 text-sm font-semibold">Available sessions · WAT</legend>
         {query.isPending ? (
           <p role="status" className="flex items-center gap-2 py-5 text-sm">
             <Loader2 size={18} className="animate-spin" />
